@@ -17,6 +17,7 @@
 #import "VZGuestTools.h"
 #import "VZControlBridge.h"
 #import "VZGuestRuntimePolicy.h"
+#import "VZLocationKeepAlive.h"
 #import "VZTrackpadScrollBridge.h"
 #include <dlfcn.h>
 #include <objc/runtime.h>
@@ -4503,6 +4504,7 @@ static void VZWriteInstallationAttempt(NSString *attemptPath, NSString *state,
 
 - (void)finishVMAndShowLibraryWithError:(NSError *)error
 {
+    VZLocationKeepAliveStop();
     setVMJetsamProtection(NO);
     gSoftwareKeyboardRequested = NO;
     pencilVsockReset();
@@ -5872,6 +5874,12 @@ static void startVirtualMachineWorker(UIView *container, id delegate,
                                       openGLAcceleration,
             [options[VZApplePencilPressureTiltEnabledKey] boolValue],
             [options[VZGuestToolsRemovalPendingKey] boolValue]);
+        // Second background keep-alive, independent of the audio session:
+        // Low Power Mode can suspend a recording-only audio app, which would
+        // leave the 10 GiB VMM as the first victim of the nightly charging
+        // maintenance window. Location updates keep the process alive like
+        // UTM does (see VZLocationKeepAlive.m).
+        VZLocationKeepAliveStart();
         gHostVMStarted();
     };
     void (^completion)(NSError *) = ^(NSError *startError) {
