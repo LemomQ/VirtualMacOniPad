@@ -19,6 +19,26 @@ RESOURCES="$CONTENTS/Resources"
 SYMBOL_CATALOG="$OUT/VirtualMacGuestTools.xcassets"
 
 "$SCRIPT_DIR/development/build-opengl-guest-compat.sh"
+# Guest half of the host control bridge (vsock :9960 daemon + CLI).
+CONTROLBRIDGE_OUT="$OUT/controlbridge"
+rm -rf "$CONTROLBRIDGE_OUT"
+OUT="$CONTROLBRIDGE_OUT" "$VZ_REPO_ROOT/vz/guest/controlbridge/build.sh"
+need_file "$CONTROLBRIDGE_OUT/vmhostd"
+need_file "$CONTROLBRIDGE_OUT/vmhostctl"
+
+# Menu-bar panel for the control bridge (guest GUI convenience).
+PANEL_OUT="$OUT/controlbridge-panel"
+rm -rf "$PANEL_OUT"
+OUT="$PANEL_OUT" "$VZ_REPO_ROOT/vz/guest/controlbridge/panel/build.sh"
+need_file "$PANEL_OUT/VMHostControls.app/Contents/MacOS/VMHostControls"
+
+# Native ControlCenter brightness hook (arm64e dylib) + root enable/disable
+# helper. Optional: the payload installer guards on its presence.
+NATIVECC_OUT="$OUT/controlbridge-nativecc"
+rm -rf "$NATIVECC_OUT"
+OUT="$NATIVECC_OUT" "$VZ_REPO_ROOT/vz/guest/controlbridge/nativecc/build.sh"
+need_file "$NATIVECC_OUT/nativecc.dylib"
+need_file "$NATIVECC_OUT/vmhostcc"
 
 rm -rf "$APP" "$OUT/VirtualMac.iconset" "$OUT/payload" "$SYMBOL_CATALOG"
 rm -f "$OUT/VirtualMacGuestTools.arm64" \
@@ -78,8 +98,8 @@ cp "$VZ_REPO_ROOT/vz/guest/network-watchdog.sh" \
 cp "$VZ_REPO_ROOT/vz/guest/com.mac.virtual.network-watchdog.plist" \
     "$OUT/com.mac.virtual.network-watchdog.plist"
 PAYLOAD="$OUT/payload"
-mkdir -p "$PAYLOAD/Library/VirtualMac" "$PAYLOAD/Library/LaunchAgents" \
-    "$PAYLOAD/Library/LaunchDaemons"
+mkdir -p "$PAYLOAD/Library/VirtualMac/ControlBridge" \
+    "$PAYLOAD/Library/LaunchAgents" "$PAYLOAD/Library/LaunchDaemons"
 cp -R "$APP" "$PAYLOAD/Library/VirtualMac/"
 cp "$OUT/OpenGLPVGCompat.dylib" "$PAYLOAD/Library/VirtualMac/"
 cp "$OUT/network-watchdog.sh" "$PAYLOAD/Library/VirtualMac/"
@@ -87,6 +107,28 @@ cp "$OUT/com.mac.virtual.guest-tools.plist" \
     "$PAYLOAD/Library/LaunchAgents/"
 cp "$OUT/com.mac.virtual.network-watchdog.plist" \
     "$PAYLOAD/Library/LaunchDaemons/"
+# Control bridge payload: root daemon + CLI, installed by
+# VZGuestToolsInstallPayload() in the host app.
+cp "$CONTROLBRIDGE_OUT/vmhostd" "$CONTROLBRIDGE_OUT/vmhostctl" \
+    "$PAYLOAD/Library/VirtualMac/ControlBridge/"
+cp "$VZ_REPO_ROOT/vz/guest/controlbridge/vmhostctl.m" \
+    "$PAYLOAD/Library/VirtualMac/ControlBridge/vmhostctl.m"
+cp "$VZ_REPO_ROOT/vz/guest/controlbridge/README.md" \
+    "$PAYLOAD/Library/VirtualMac/ControlBridge/README.md"
+cp "$VZ_REPO_ROOT/vz/guest/controlbridge/com.mac.virtual.controlbridge.plist" \
+    "$PAYLOAD/Library/LaunchDaemons/"
+cp -R "$PANEL_OUT/VMHostControls.app" \
+    "$PAYLOAD/Library/VirtualMac/ControlBridge/"
+cp "$VZ_REPO_ROOT/vz/guest/controlbridge/panel/"\
+"com.mac.virtual.controlbridge.panel.plist" \
+    "$PAYLOAD/Library/LaunchAgents/"
+cp "$VZ_REPO_ROOT/vz/guest/controlbridge/panel/README.md" \
+    "$PAYLOAD/Library/VirtualMac/ControlBridge/PANEL-README.md"
+mkdir -p "$PAYLOAD/Library/VirtualMac/ControlBridge/nativecc"
+cp "$NATIVECC_OUT/nativecc.dylib" "$NATIVECC_OUT/vmhostcc" \
+    "$PAYLOAD/Library/VirtualMac/ControlBridge/nativecc/"
+cp "$VZ_REPO_ROOT/vz/guest/controlbridge/nativecc/README.md" \
+    "$PAYLOAD/Library/VirtualMac/ControlBridge/nativecc/README.md"
 # Do not encode checkout provenance into the guest payload. macOS 27 launchd
 # rejects quarantined LaunchAgents even when their syntax, ownership, and code
 # signature are valid.

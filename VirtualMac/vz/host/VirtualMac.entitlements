@@ -2,6 +2,24 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>com.apple.backboard.displaybrightness</key>
+	<true/>
+	<key>com.apple.wifi.manager-access</key>
+	<true/>
+	<key>com.apple.sharing.Client</key>
+	<true/>
+	<key>com.apple.sharing.DeviceDiscovery</key>
+	<true/>
+	<key>com.apple.private.airdrop.discovery</key>
+	<true/>
+	<key>com.apple.private.airdrop.settings</key>
+	<true/>
+	<key>com.apple.bluetooth.control</key>
+	<true/>
+	<key>com.apple.bluetooth.internal</key>
+	<true/>
+	<key>com.apple.bluetooth.system</key>
+	<true/>
 	<key>com.apple.security.virtualization</key>
 	<true/>
 	<key>com.apple.private.virtualization</key>
@@ -31,6 +49,8 @@
 	<key>com.apple.private.tcc.allow</key>
 	<array>
 		<string>kTCCServiceMicrophone</string>
+		<string>kTCCServiceBluetoothAlways</string>
+		<string>kTCCServiceBluetoothPeripheral</string>
 	</array>
 	<key>get-task-allow</key>
 	<true/>

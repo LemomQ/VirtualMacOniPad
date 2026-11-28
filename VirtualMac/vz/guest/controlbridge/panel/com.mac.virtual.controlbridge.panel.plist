@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Per-user LaunchAgent for the Virtual Mac Host Controls menu-bar app.
+         Loaded into the console (Aqua) session only, so the status item
+         appears in the menu bar of the logged-in guest user. -->
+    <key>Label</key>
+    <string>com.mac.virtual.controlbridge.panel</string>
+
+    <key>LimitLoadToSessionType</key>
+    <string>Aqua</string>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Library/VirtualMac/ControlBridge/VMHostControls.app/Contents/MacOS/VMHostControls</string>
+        <!-- Diagnostics: sync/apply/push/error lines land in
+             /tmp/com.mac.virtual.controlbridge.panel.err.log.  The loop only
+             logs on real clipboard changes and errors, not per poll. -->
+        <string>--verbose</string>
+    </array>
+
+    <key>StandardOutPath</key>
+    <string>/tmp/com.mac.virtual.controlbridge.panel.out.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>/tmp/com.mac.virtual.controlbridge.panel.err.log</string>
+
+    <!-- Relaunch only after an unsuccessful exit; a clean quit is respected. -->
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+</dict>
+</plist>

@@ -552,6 +552,15 @@ static void VZGuestToolsUninstall(void)
              "2>/dev/null || true; "
          "/bin/launchctl bootout system/com.mac.virtual.network-watchdog "
              "2>/dev/null || true; "
+         "/bin/launchctl bootout system/com.mac.virtual.controlbridge "
+             "2>/dev/null || true; "
+         "/bin/launchctl bootout "
+             "gui/$uid/com.mac.virtual.controlbridge.panel 2>/dev/null || true; "
+         "/bin/rm -f /Library/LaunchDaemons/"
+             "com.mac.virtual.controlbridge.plist "
+             "/Library/LaunchAgents/"
+             "com.mac.virtual.controlbridge.panel.plist "
+             "/usr/local/bin/vmhostctl; "
          "/bin/launchctl unsetenv DYLD_INSERT_LIBRARIES "
              "2>/dev/null || true; "
          "/bin/launchctl asuser \"$uid\" /bin/launchctl unsetenv "
@@ -565,6 +574,7 @@ static void VZGuestToolsUninstall(void)
              "com.apple.loginwindow LoginwindowLaunchesRelaunchApps "
              "2>/dev/null || true; "
          "/bin/rm -rf /Library/VirtualMac "
+             "/Library/VirtualMac/ControlBridge/nativecc "
              "/Library/LaunchAgents/com.mac.virtual.guest-tools.plist "
              "/Library/LaunchAgents/com.mac.virtual.opengl-compat.plist "
              "/Library/LaunchDaemons/com.mac.virtual.opengl-compat.plist "
@@ -748,6 +758,132 @@ static void VZGuestToolsInstallPayload(uint64_t generation,
                      "/bin/launchctl bootstrap system "
                         "/Library/LaunchDaemons/com.mac.virtual.network-watchdog.plist "
                         "2>&1 || true; "
+                     // Control bridge: a root daemon that listens on vsock
+                     // port 9960 for the host app. It is installed with the
+                     // payload and has no effect until the host connects; it
+                     // never changes the guest security policy.
+                     "/bin/launchctl bootout "
+                        "system/com.mac.virtual.controlbridge 2>/dev/null || true; "
+                     "/bin/mkdir -p /usr/local/bin; "
+                     "/bin/rm -rf /Library/VirtualMac/ControlBridge; "
+                     "/bin/mkdir -p /Library/VirtualMac/ControlBridge; "
+                     "/bin/cp -R "
+                        "/tmp/VirtualMacGuestToolsPayload/Library/VirtualMac/"
+                        "ControlBridge/. "
+                        "/Library/VirtualMac/ControlBridge/; "
+                     "/usr/sbin/chown -R root:wheel "
+                        "/Library/VirtualMac/ControlBridge; "
+                     "/bin/chmod 755 /Library/VirtualMac/ControlBridge "
+                        "/Library/VirtualMac/ControlBridge/vmhostd "
+                        "/Library/VirtualMac/ControlBridge/vmhostctl; "
+                     // Verify after the copy: an ad-hoc signature check on a
+                     // not-yet-copied path aborts the whole payload install.
+                     "/usr/bin/codesign --verify --strict "
+                        "/Library/VirtualMac/ControlBridge/vmhostd; "
+                     "/usr/bin/codesign --verify --strict "
+                        "/Library/VirtualMac/ControlBridge/vmhostctl; "
+                     "/bin/ln -sf /Library/VirtualMac/ControlBridge/vmhostctl "
+                        "/usr/local/bin/vmhostctl; "
+                     "/bin/cp -f "
+                        "/tmp/VirtualMacGuestToolsPayload/Library/LaunchDaemons/"
+                        "com.mac.virtual.controlbridge.plist "
+                        "/Library/LaunchDaemons/"
+                        "com.mac.virtual.controlbridge.plist.new; "
+                     "/usr/sbin/chown root:wheel "
+                        "/Library/LaunchDaemons/"
+                        "com.mac.virtual.controlbridge.plist.new; "
+                     "/bin/chmod 644 /Library/LaunchDaemons/"
+                        "com.mac.virtual.controlbridge.plist.new; "
+                     "/bin/mv -f /Library/LaunchDaemons/"
+                        "com.mac.virtual.controlbridge.plist.new "
+                        "/Library/LaunchDaemons/"
+                        "com.mac.virtual.controlbridge.plist; "
+                     "/usr/bin/xattr -cr /Library/VirtualMac/ControlBridge "
+                        "/Library/LaunchDaemons/"
+                        "com.mac.virtual.controlbridge.plist; "
+                     "/bin/launchctl bootstrap system "
+                        "/Library/LaunchDaemons/"
+                        "com.mac.virtual.controlbridge.plist 2>&1 || true; "
+                     // Menu-bar panel for the same bridge (guest GUI). It is
+                     // a per-user LaunchAgent, so load it in the console
+                     // user's GUI domain after replacing the payload copy.
+                     "/bin/rm -rf "
+                        "/Library/VirtualMac/ControlBridge/VMHostControls.app; "
+                     "/bin/cp -R "
+                        "/tmp/VirtualMacGuestToolsPayload/Library/VirtualMac/"
+                        "ControlBridge/VMHostControls.app "
+                        "/Library/VirtualMac/ControlBridge/; "
+                     "/usr/sbin/chown -R root:wheel "
+                        "/Library/VirtualMac/ControlBridge/VMHostControls.app; "
+                     "/bin/chmod 755 /Library/VirtualMac/ControlBridge/"
+                        "VMHostControls.app/Contents/MacOS/VMHostControls; "
+                     "/usr/bin/codesign --verify --strict "
+                        "/Library/VirtualMac/ControlBridge/VMHostControls.app; "
+                     "/bin/cp -f "
+                        "/tmp/VirtualMacGuestToolsPayload/Library/LaunchAgents/"
+                        "com.mac.virtual.controlbridge.panel.plist "
+                        "/Library/LaunchAgents/"
+                        "com.mac.virtual.controlbridge.panel.plist.new; "
+                     "/usr/sbin/chown root:wheel /Library/LaunchAgents/"
+                        "com.mac.virtual.controlbridge.panel.plist.new; "
+                     "/bin/chmod 644 /Library/LaunchAgents/"
+                        "com.mac.virtual.controlbridge.panel.plist.new; "
+                     "/bin/mv -f /Library/LaunchAgents/"
+                        "com.mac.virtual.controlbridge.panel.plist.new "
+                        "/Library/LaunchAgents/"
+                        "com.mac.virtual.controlbridge.panel.plist; "
+                     "/usr/bin/xattr -cr /Library/LaunchAgents/"
+                        "com.mac.virtual.controlbridge.panel.plist; "
+                     "/bin/launchctl bootout "
+                        "gui/$uid/com.mac.virtual.controlbridge.panel "
+                        "2>/dev/null || true; "
+                     "/bin/launchctl bootstrap gui/$uid "
+                        "/Library/LaunchAgents/"
+                        "com.mac.virtual.controlbridge.panel.plist "
+                        "2>/dev/null || true; "
+                     // Native ControlCenter brightness hook payload. It is an
+                     // optional enhancement: everything runs inside an `if`
+                     // so a missing or broken payload can never abort the core
+                     // guest-tools install (v1.0 shipped a verify-before-copy
+                     // bug that did exactly that). Signature checks are
+                     // non-fatal for the same reason.
+                     "if test -f "
+                        "/tmp/VirtualMacGuestToolsPayload/Library/VirtualMac/"
+                        "ControlBridge/nativecc/nativecc.dylib; then "
+                        "/bin/rm -rf "
+                        "/Library/VirtualMac/ControlBridge/nativecc; "
+                        "/bin/mkdir -p "
+                        "/Library/VirtualMac/ControlBridge/nativecc; "
+                        "/bin/cp -R "
+                        "/tmp/VirtualMacGuestToolsPayload/Library/VirtualMac/"
+                        "ControlBridge/nativecc/. "
+                        "/Library/VirtualMac/ControlBridge/nativecc/; "
+                        "/usr/sbin/chown -R root:wheel "
+                        "/Library/VirtualMac/ControlBridge/nativecc; "
+                        "/bin/chmod 755 "
+                        "/Library/VirtualMac/ControlBridge/nativecc/"
+                        "nativecc.dylib "
+                        "/Library/VirtualMac/ControlBridge/nativecc/"
+                        "vmhostcc; "
+                        "/usr/bin/xattr -cr "
+                        "/Library/VirtualMac/ControlBridge/nativecc; "
+                        "/usr/bin/codesign --verify --strict "
+                        "/Library/VirtualMac/ControlBridge/nativecc/"
+                        "nativecc.dylib 2>&1 || "
+                        "echo NATIVECC_DYLIB_VERIFY_FAILED; "
+                        "/usr/bin/codesign --verify --strict "
+                        "/Library/VirtualMac/ControlBridge/nativecc/"
+                        "vmhostcc 2>&1 || echo NATIVECC_CLI_VERIFY_FAILED; "
+                        "fi; "
+                     // The 16.31 fork left an AccountBridge daemon behind
+                     // whose guest_system_control binary no longer exists.
+                     // Remove it so launchd stops retrying it every 10s.
+                     "if test ! -x '/Library/VirtualMac/Virtual Mac Guest Tools.app/"
+                        "Contents/Resources/AccountBridge/guest_system_control'; "
+                        "then /bin/launchctl bootout "
+                        "system/com.mac.virtual.integrated 2>/dev/null || true; "
+                        "/bin/rm -f /Library/LaunchDaemons/"
+                        "com.mac.virtual.integrated.plist; fi; "
                      "printf '%%s' '%@' > /Library/VirtualMac/.build; "
                      "/bin/rm -rf /tmp/VirtualMacGuestToolsPayload "
                         "/tmp/VirtualMacGuestTools.tar.gz; "
@@ -997,4 +1133,443 @@ BOOL VZGuestToolsConfigureBootArguments(id auxiliaryStorage,
         VZGuestToolsLog(@"staged Apple guest agent port 505050");
     }
     return result;
+}
+
+#pragma mark - Per-VM guest SIP security state
+
+// The per-VM "temporarily disable guest SIP" option writes the EFI NVRAM
+// variables csr-active-config and boot-args through VZMacAuxiliaryStorage's
+// private accessors. The values are per-VM, so the original raw values are
+// kept in the VM bundle and restored when the option is turned off again.
+
+static NSString * const VZGuestSecurityBackupFileName =
+    @"GuestSecurityBackup.plist";
+static NSString * const VZGuestSecurityCSRVariable = @"csr-active-config";
+static NSString * const VZGuestSecurityBootArgsVariable = @"boot-args";
+// With these two tokens AMFI accepts the ad-hoc-signed ControlCenter hook and
+// the arm64e preview ABI used by /System/Library display services.
+static NSString * const VZGuestSecurityAMFIToken =
+    @"amfi_get_out_of_my_way=0x1";
+static NSString * const VZGuestSecurityARM64EToken = @"-arm64e_preview_abi";
+static NSString * const VZGuestSecurityErrorDomain = @"VirtualMacGuestSecurity";
+
+static void VZGuestSecurityLog(NSString *format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    NSString *message = [[[NSString alloc] initWithFormat:format
+        arguments:arguments] autorelease];
+    va_end(arguments);
+    dprintf(STDERR_FILENO, "[GuestSecurity] %s\n", message.UTF8String ?: "");
+}
+
+static void VZGuestSecuritySetError(NSError **error, NSInteger code,
+                                    NSString *description)
+{
+    if (error)
+        *error = [NSError errorWithDomain:VZGuestSecurityErrorDomain
+            code:code userInfo:@{NSLocalizedDescriptionKey:
+            description ?: @"The guest security state could not be updated."}];
+}
+
+static int VZGuestSecurityNibble(unichar character)
+{
+    if (character >= '0' && character <= '9') return character - '0';
+    if (character >= 'a' && character <= 'f') return character - 'a' + 10;
+    if (character >= 'A' && character <= 'F') return character - 'A' + 10;
+    return -1;
+}
+
+static NSData *VZGuestSecurityDataFromHex(NSString *hex)
+{
+    if (![hex isKindOfClass:NSString.class] || (hex.length % 2) != 0)
+        return nil;
+    NSMutableData *data = [NSMutableData dataWithLength:hex.length / 2];
+    uint8_t *bytes = data.mutableBytes;
+    for (NSUInteger index = 0; index < hex.length; index += 2) {
+        int high = VZGuestSecurityNibble([hex characterAtIndex:index]);
+        int low = VZGuestSecurityNibble([hex characterAtIndex:index + 1]);
+        if (high < 0 || low < 0) return nil;
+        bytes[index / 2] = (uint8_t)((high << 4) | low);
+    }
+    return data;
+}
+
+static NSString *VZGuestSecurityHexFromData(NSData *data)
+{
+    if (![data isKindOfClass:NSData.class]) return nil;
+    const uint8_t *bytes = data.bytes;
+    NSMutableString *hex = [NSMutableString stringWithCapacity:data.length * 2];
+    for (NSUInteger index = 0; index < data.length; index++)
+        [hex appendFormat:@"%02x", bytes[index]];
+    return hex;
+}
+
+static NSString *VZGuestSecurityTextFromValue(id value)
+{
+    if ([value isKindOfClass:NSData.class])
+        return [[[NSString alloc] initWithData:value
+            encoding:NSUTF8StringEncoding] autorelease];
+    if ([value isKindOfClass:NSString.class])
+        return value;
+    return nil;
+}
+
+static NSString *VZGuestSecurityDescribeValue(id value)
+{
+    if ([value isKindOfClass:NSData.class])
+        return [NSString stringWithFormat:@"data:%@",
+            VZGuestSecurityHexFromData(value) ?: @""];
+    if ([value isKindOfClass:NSString.class])
+        return [NSString stringWithFormat:@"string:%@", value];
+    if ([value isKindOfClass:NSNumber.class])
+        return [NSString stringWithFormat:@"number:%@", value];
+    return value ? @"other" : @"absent";
+}
+
+static id VZGuestSecurityReadNVRAM(id storage, NSString *name, NSError **error)
+{
+    SEL getter = S("_valueForNVRAMVariableNamed:error:");
+    if (!storage || ![storage respondsToSelector:getter]) {
+        VZGuestSecuritySetError(error, 1,
+            @"The Virtual Mac NVRAM interface is unavailable.");
+        return nil;
+    }
+    NSError *readError = nil;
+    id value = nil;
+    @try {
+        value = ((id(*)(id, SEL, id, NSError **))objc_msgSend)(
+            storage, getter, name, &readError);
+    } @catch (NSException *exception) {
+        readError = [NSError errorWithDomain:VZGuestSecurityErrorDomain
+            code:2 userInfo:@{NSLocalizedDescriptionKey:
+            exception.reason ?: @"Reading the virtual NVRAM failed."}];
+    }
+    if (error) *error = readError;
+    // A missing variable is not an error: the VM never had it set.
+    return value;
+}
+
+static BOOL VZGuestSecurityWriteNVRAM(id storage, NSString *name, id value,
+                                      NSError **error)
+{
+    SEL setter = S("_setValue:forNVRAMVariableNamed:error:");
+    if (!storage || ![storage respondsToSelector:setter]) {
+        VZGuestSecuritySetError(error, 3,
+            @"The Virtual Mac NVRAM interface is unavailable.");
+        return NO;
+    }
+    NSError *writeError = nil;
+    BOOL result = NO;
+    @try {
+        result = ((BOOL(*)(id, SEL, id, id, NSError **))objc_msgSend)(
+            storage, setter, value, name, &writeError);
+    } @catch (NSException *exception) {
+        writeError = [NSError errorWithDomain:VZGuestSecurityErrorDomain
+            code:4 userInfo:@{NSLocalizedDescriptionKey:
+            exception.reason ?: @"Writing the virtual NVRAM failed."}];
+        result = NO;
+    }
+    if (error) *error = writeError;
+    return result;
+}
+
+static BOOL VZGuestSecurityRemoveNVRAM(id storage, NSString *name,
+                                       NSError **error)
+{
+    SEL remover = S("_removeNVRAMVariableNamed:error:");
+    if (!storage || ![storage respondsToSelector:remover]) {
+        VZGuestSecuritySetError(error, 5,
+            @"The Virtual Mac NVRAM interface is unavailable.");
+        return NO;
+    }
+    NSError *removeError = nil;
+    BOOL result = NO;
+    @try {
+        result = ((BOOL(*)(id, SEL, id, NSError **))objc_msgSend)(
+            storage, remover, name, &removeError);
+    } @catch (NSException *exception) {
+        removeError = [NSError errorWithDomain:VZGuestSecurityErrorDomain
+            code:6 userInfo:@{NSLocalizedDescriptionKey:
+            exception.reason ?: @"Removing the virtual NVRAM variable failed."}];
+        result = NO;
+    }
+    if (error) *error = removeError;
+    return result;
+}
+
+static NSDictionary *VZGuestSecurityValueRecord(id value)
+{
+    if ([value isKindOfClass:NSData.class])
+        return @{@"Existed": @YES, @"Type": @"data",
+                 @"Hex": VZGuestSecurityHexFromData(value) ?: @""};
+    if ([value isKindOfClass:NSString.class])
+        return @{@"Existed": @YES, @"Type": @"string", @"Text": value,
+                 @"Hex": VZGuestSecurityHexFromData(
+                     [value dataUsingEncoding:NSUTF8StringEncoding]) ?: @""};
+    if ([value isKindOfClass:NSNumber.class])
+        return @{@"Existed": @YES, @"Type": @"number",
+                 @"Text": [(NSNumber *)value stringValue]};
+    if (value)
+        return @{@"Existed": @YES, @"Type": @"other",
+                 @"Text": [value description] ?: @""};
+    return @{@"Existed": @NO};
+}
+
+static id VZGuestSecurityValueFromRecord(NSDictionary *record)
+{
+    if (![record isKindOfClass:NSDictionary.class]) return nil;
+    NSString *type = record[@"Type"];
+    if ([type isEqualToString:@"data"])
+        return VZGuestSecurityDataFromHex(record[@"Hex"]);
+    if ([type isEqualToString:@"string"])
+        return record[@"Text"];
+    if ([type isEqualToString:@"number"])
+        return @([record[@"Text"] longLongValue]);
+    if ([type isEqualToString:@"other"])
+        return record[@"Text"];
+    return nil;
+}
+
+static NSMutableArray *VZGuestSecurityTokens(NSString *text)
+{
+    NSMutableArray *tokens = [NSMutableArray array];
+    for (NSString *token in [(text ?: @"") componentsSeparatedByCharactersInSet:
+        NSCharacterSet.whitespaceAndNewlineCharacterSet])
+        if (token.length) [tokens addObject:token];
+    return tokens;
+}
+
+static BOOL VZGuestSecurityWriteBackup(NSDictionary *backup, NSString *path,
+                                       NSError **error)
+{
+    NSData *data = [NSPropertyListSerialization
+        dataWithPropertyList:backup format:NSPropertyListXMLFormat_v1_0
+                     options:0 error:error];
+    if (!data) return NO;
+    return [data writeToFile:path options:NSDataWritingAtomic error:error];
+}
+
+BOOL VZGuestToolsConfigureSecurityState(id auxiliaryStorage,
+                                        NSString *bundlePath,
+                                        BOOL disableSIP,
+                                        NSError **error)
+{
+    if (!bundlePath.length) {
+        VZGuestSecuritySetError(error, 10,
+            @"The Virtual Mac bundle path is unavailable.");
+        return NO;
+    }
+    NSString *backupPath = [bundlePath stringByAppendingPathComponent:
+        VZGuestSecurityBackupFileName];
+
+    // Capture the raw NVRAM state before touching anything. A read error is
+    // only fatal when the private interface is missing entirely; a missing
+    // variable legitimately returns nil.
+    NSError *readError = nil;
+    id csr = VZGuestSecurityReadNVRAM(auxiliaryStorage,
+        VZGuestSecurityCSRVariable, &readError);
+    if (readError)
+        VZGuestSecurityLog(@"read %@: %@", VZGuestSecurityCSRVariable,
+            readError.localizedDescription);
+    readError = nil;
+    id bootArguments = VZGuestSecurityReadNVRAM(auxiliaryStorage,
+        VZGuestSecurityBootArgsVariable, &readError);
+    if (readError)
+        VZGuestSecurityLog(@"read %@: %@", VZGuestSecurityBootArgsVariable,
+            readError.localizedDescription);
+
+    // The backup is loaded here; it is only created the first time the option
+    // is turned on, so an untouched VM never gains a backup file.
+    NSDictionary *saved = [NSDictionary dictionaryWithContentsOfFile:backupPath];
+    NSMutableDictionary *backup = nil;
+    if ([saved isKindOfClass:NSDictionary.class] &&
+        [saved[@"Version"] isKindOfClass:NSNumber.class])
+        backup = [[saved mutableCopy] autorelease];
+
+    if (!disableSIP) {
+        if (!backup) {
+            VZGuestSecurityLog(@"disableSIP=NO csr=%@ bootArgs=%@ "
+                @"(no backup; nothing to restore)",
+                VZGuestSecurityDescribeValue(csr),
+                VZGuestSecurityDescribeValue(bootArguments));
+            return YES;
+        }
+        // Restore: csr-active-config goes back to its exact raw value (or is
+        // removed when the VM never had it), and only the boot-args tokens
+        // recorded above are reverted.
+        NSDictionary *csrRecord = backup[@"Csr"];
+        BOOL csrExisted = [csrRecord[@"Existed"] boolValue];
+        BOOL csrRestored = YES;
+        NSError *restoreError = nil;
+        if (csrExisted) {
+            id value = VZGuestSecurityValueFromRecord(csrRecord);
+            csrRestored = value && VZGuestSecurityWriteNVRAM(auxiliaryStorage,
+                VZGuestSecurityCSRVariable, value, &restoreError);
+        } else {
+            csrRestored = VZGuestSecurityRemoveNVRAM(auxiliaryStorage,
+                VZGuestSecurityCSRVariable, &restoreError);
+            if (!csrRestored) {
+                // Removing an already-absent variable reports failure on some
+                // VZ builds; the desired state is reached either way.
+                VZGuestSecurityLog(@"%@ was likely already absent: %@",
+                    VZGuestSecurityCSRVariable,
+                    restoreError.localizedDescription ?: @"unknown error");
+                csrRestored = YES;
+            }
+        }
+        if (!csrRestored) {
+            VZGuestSecuritySetError(error, 12,
+                [NSString stringWithFormat:
+                    @"Could not restore %@: %@", VZGuestSecurityCSRVariable,
+                    restoreError.localizedDescription ?: @"unknown error"]);
+            return NO;
+        }
+
+        id currentBootArgs = VZGuestSecurityReadNVRAM(auxiliaryStorage,
+            VZGuestSecurityBootArgsVariable, NULL);
+        NSString *currentText = VZGuestSecurityTextFromValue(currentBootArgs)
+            ?: @"";
+        NSMutableArray *tokens = VZGuestSecurityTokens(currentText);
+        if ([backup[@"AddedAmfiToken"] boolValue])
+            [tokens removeObject:VZGuestSecurityAMFIToken];
+        if ([backup[@"AddedArm64eToken"] boolValue])
+            [tokens removeObject:VZGuestSecurityARM64EToken];
+        NSString *reverted = [tokens componentsJoinedByString:@" "];
+        BOOL bootArgsRestored = YES;
+        NSError *bootRestoreError = nil;
+        BOOL bootArgsExisted =
+            [backup[@"BootArgs"][@"Existed"] boolValue];
+        if (!bootArgsExisted && tokens.count == 0) {
+            if (currentBootArgs)
+                VZGuestSecurityRemoveNVRAM(auxiliaryStorage,
+                    VZGuestSecurityBootArgsVariable, NULL);
+        } else if (![reverted isEqualToString:currentText]) {
+            bootArgsRestored = VZGuestSecurityWriteNVRAM(auxiliaryStorage,
+                VZGuestSecurityBootArgsVariable, reverted, &bootRestoreError);
+        }
+        if (!bootArgsRestored) {
+            VZGuestSecuritySetError(error, 13,
+                [NSString stringWithFormat:
+                    @"Could not restore %@: %@",
+                    VZGuestSecurityBootArgsVariable,
+                    bootRestoreError.localizedDescription ?: @"unknown error"]);
+            return NO;
+        }
+        VZGuestSecurityLog(@"disableSIP=NO csr=%@ bootArgs=%@ (restored from %@)",
+            VZGuestSecurityDescribeValue(VZGuestSecurityReadNVRAM(
+                auxiliaryStorage, VZGuestSecurityCSRVariable, NULL)),
+            reverted, backupPath);
+        return YES;
+    }
+
+    // One-time snapshot of the raw values, written before the first NVRAM
+    // write, so a later toggle-off always has the pristine values to restore.
+    if (!backup) {
+        NSString *originalBootArgs = VZGuestSecurityTextFromValue(bootArguments);
+        NSArray *originalTokens = VZGuestSecurityTokens(originalBootArgs);
+        backup = [NSMutableDictionary dictionary];
+        backup[@"Version"] = @1;
+        backup[@"CreatedAt"] = [NSDate.date description] ?: @"";
+        backup[@"BundlePath"] = bundlePath;
+        backup[@"Csr"] = VZGuestSecurityValueRecord(csr);
+        backup[@"BootArgs"] = VZGuestSecurityValueRecord(bootArguments);
+        backup[@"AddedAmfiToken"] =
+            @(![originalTokens containsObject:VZGuestSecurityAMFIToken]);
+        backup[@"AddedArm64eToken"] =
+            @(![originalTokens containsObject:VZGuestSecurityARM64EToken]);
+        NSError *backupError = nil;
+        if (!VZGuestSecurityWriteBackup(backup, backupPath, &backupError)) {
+            VZGuestSecuritySetError(error, 11,
+                [NSString stringWithFormat:
+                    @"Could not write the guest security backup: %@",
+                    backupError.localizedDescription ?: @"unknown error"]);
+            return NO;
+        }
+        VZGuestSecurityLog(@"backup created at %@ csr=%@ bootArgs=%@ "
+            @"addedAmfi=%d addedArm64e=%d", backupPath,
+            VZGuestSecurityDescribeValue(csr),
+            VZGuestSecurityDescribeValue(bootArguments),
+            [backup[@"AddedAmfiToken"] boolValue],
+            [backup[@"AddedArm64eToken"] boolValue]);
+    }
+
+    // csr-active-config is a 4-byte little-endian EFI data variable;
+    // 0x7f re-enables the unrestricted filesystem, task_for_pid, debugger,
+    // dtrace and unrestricted-NVRAM bits that SIP normally clears.
+    static const uint8_t unrestrictedCSR[4] = {0x7f, 0x00, 0x00, 0x00};
+    NSString *formUsed = @"NSData";
+    NSError *csrWriteError = nil;
+    BOOL csrWritten = VZGuestSecurityWriteNVRAM(auxiliaryStorage,
+        VZGuestSecurityCSRVariable,
+        [NSData dataWithBytes:unrestrictedCSR length:sizeof(unrestrictedCSR)],
+        &csrWriteError);
+    if (!csrWritten) {
+        // Some VZMacAuxiliaryStorage builds only accept the textual EFI
+        // representation. Try both documented spellings and remember the one
+        // that worked so the device log is conclusive.
+        VZGuestSecurityLog(@"NSData csr write rejected (%@); trying text",
+            csrWriteError.localizedDescription ?: @"no error");
+        csrWritten = VZGuestSecurityWriteNVRAM(auxiliaryStorage,
+            VZGuestSecurityCSRVariable, @"7f000000", NULL);
+        formUsed = @"string-hex";
+        if (!csrWritten) {
+            csrWritten = VZGuestSecurityWriteNVRAM(auxiliaryStorage,
+                VZGuestSecurityCSRVariable, @"%7f%00%00%00", NULL);
+            formUsed = @"string-percent";
+        }
+    }
+    if (!csrWritten) {
+        VZGuestSecuritySetError(error, 14,
+            [NSString stringWithFormat:
+                @"Could not write %@; the private NVRAM setter rejected "
+                @"NSData, \"7f000000\" and \"%%7f%%00%%00%%00\". "
+                @"The security backup was kept at %@.",
+                VZGuestSecurityCSRVariable, backupPath]);
+        VZGuestSecurityLog(@"disableSIP=YES csr=write-failed bootArgs=%@",
+            VZGuestSecurityDescribeValue(bootArguments));
+        return NO;
+    }
+
+    NSString *currentBootArgs = VZGuestSecurityTextFromValue(bootArguments)
+        ?: @"";
+    NSMutableArray *tokens = VZGuestSecurityTokens(currentBootArgs);
+    BOOL bootArgsChanged = NO;
+    if (![tokens containsObject:VZGuestSecurityAMFIToken]) {
+        [tokens addObject:VZGuestSecurityAMFIToken];
+        bootArgsChanged = YES;
+    }
+    if (![tokens containsObject:VZGuestSecurityARM64EToken]) {
+        [tokens addObject:VZGuestSecurityARM64EToken];
+        bootArgsChanged = YES;
+    }
+    NSString *appliedBootArgs = [tokens componentsJoinedByString:@" "];
+    NSError *bootWriteError = nil;
+    if (bootArgsChanged && !VZGuestSecurityWriteNVRAM(auxiliaryStorage,
+            VZGuestSecurityBootArgsVariable, appliedBootArgs,
+            &bootWriteError)) {
+        VZGuestSecuritySetError(error, 15,
+            [NSString stringWithFormat:@"Could not write %@: %@",
+                VZGuestSecurityBootArgsVariable,
+                bootWriteError.localizedDescription ?: @"unknown error"]);
+        VZGuestSecurityLog(@"disableSIP=YES csr=written bootArgs=write-failed");
+        return NO;
+    }
+
+    // Best effort: remember which encoding the setter accepted so the on-device
+    // log/backup proves the representation that works on this iPadOS build.
+    backup[@"CsrWriteForm"] = formUsed;
+    NSError *backupError = nil;
+    if (!VZGuestSecurityWriteBackup(backup, backupPath, &backupError))
+        VZGuestSecurityLog(@"could not update backup %@: %@", backupPath,
+            backupError.localizedDescription ?: @"unknown error");
+
+    id readBack = VZGuestSecurityReadNVRAM(auxiliaryStorage,
+        VZGuestSecurityCSRVariable, NULL);
+    VZGuestSecurityLog(@"disableSIP=YES csr=%@ bootArgs=%@ form=%@ "
+        @"(readback %@)", VZGuestSecurityDescribeValue(
+            [NSData dataWithBytes:unrestrictedCSR
+                           length:sizeof(unrestrictedCSR)]),
+        appliedBootArgs, formUsed, VZGuestSecurityDescribeValue(readBack));
+    return YES;
 }

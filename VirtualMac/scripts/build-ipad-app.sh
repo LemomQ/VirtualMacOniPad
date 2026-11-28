@@ -37,6 +37,14 @@ need_file "$VZ_REPO_ROOT/vz/host/VZProgressViewController.m"
 need_file "$VZ_REPO_ROOT/vz/host/VZSettingsViewController.m"
 need_file "$VZ_REPO_ROOT/vz/host/VZTrackpadScrollBridge.m"
 need_file "$VZ_REPO_ROOT/vz/host/VZGuestTools.m"
+need_file "$VZ_REPO_ROOT/vz/host/VZControlBridge.h"
+need_file "$VZ_REPO_ROOT/vz/host/VZControlBridge.m"
+need_file "$VZ_REPO_ROOT/vz/host/VZControlBridgeExtensions.h"
+need_file "$VZ_REPO_ROOT/vz/host/VZControlBridgeExtensions.m"
+need_file "$VZ_REPO_ROOT/vz/host/VZControlBridgeWiFiExt.m"
+need_file "$VZ_REPO_ROOT/vz/host/VZControlBridgeBluetoothExt.m"
+need_file "$VZ_REPO_ROOT/vz/host/VZControlBridgeVolumeExt.m"
+need_file "$VZ_REPO_ROOT/vz/host/VZControlBridgeAirDropExt.m"
 need_file "$VZ_REPO_ROOT/vz/host/VZGuestRuntimePolicy.m"
 need_file "$VZ_REPO_ROOT/vz/host/VZVMLibraryViewController.m"
 need_file "$VZ_REPO_ROOT/vz/host/VirtualMacApp.m"
@@ -106,7 +114,8 @@ done
 xcrun --sdk iphoneos clang \
     -arch arm64 -miphoneos-version-min="$VZ_IPADOS_MIN_VERSION" -isysroot "$SDK" -fblocks \
     -framework AVFAudio -framework CoreImage -framework Foundation \
-    -framework GameController -framework Metal -framework Security -framework UIKit \
+    -framework GameController -framework MediaPlayer -framework Metal -framework Security \
+    -framework UIKit \
     -framework UniformTypeIdentifiers \
     -Wl,-export_dynamic -Wl,-undefined,dynamic_lookup \
     "$VZ_REPO_ROOT/vz/host/NSViewShim.m" \
@@ -116,6 +125,12 @@ xcrun --sdk iphoneos clang \
     "$VZ_REPO_ROOT/vz/host/VZRestoreCatalog.m" \
     "$VZ_REPO_ROOT/vz/host/VZSupport.m" \
     "$VZ_REPO_ROOT/vz/host/VZGuestTools.m" \
+    "$VZ_REPO_ROOT/vz/host/VZControlBridge.m" \
+    "$VZ_REPO_ROOT/vz/host/VZControlBridgeExtensions.m" \
+    "$VZ_REPO_ROOT/vz/host/VZControlBridgeWiFiExt.m" \
+    "$VZ_REPO_ROOT/vz/host/VZControlBridgeBluetoothExt.m" \
+    "$VZ_REPO_ROOT/vz/host/VZControlBridgeVolumeExt.m" \
+    "$VZ_REPO_ROOT/vz/host/VZControlBridgeAirDropExt.m" \
     "$VZ_REPO_ROOT/vz/host/VZGuestRuntimePolicy.m" \
     "$VZ_REPO_ROOT/vz/host/VZNewVMViewController.m" \
     "$VZ_REPO_ROOT/vz/host/VZProgressViewController.m" \

@@ -64,6 +64,14 @@
 	<string>16.0</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Pass microphone audio through to the macOS virtual machine.</string>
+	<!-- The bridge can read and toggle the iPad Bluetooth radio on behalf of
+	     the guest (Control Center tile).  Declared for TCC parity with the
+	     Bluetooth entitlements; the pre-authorized TCC entitlements skip the
+	     user prompt. -->
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Control the iPad Bluetooth radio from the macOS virtual machine.</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>Control the iPad Bluetooth radio from the macOS virtual machine.</string>
   <!-- Keep the VM alive while the screen is locked. The app already holds an
        active PlayAndRecord audio session for microphone passthrough, but an
        active session alone does not buy background runtime: without this key

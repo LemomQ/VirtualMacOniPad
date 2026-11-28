@@ -35,6 +35,7 @@ static NSString * const VZStorageSizeKey = @"StorageSize";
 static NSString * const VZNetworkModeKey = @"NetworkMode";
 static NSString * const VZBridgeInterfaceKey = @"BridgeInterface";
 static NSString * const VZBootRecoveryKey = @"BootRecovery";
+static NSString * const VZDisableGuestSIPKey = @"DisableGuestSIP";
 static NSString * const VZSharedDirectoriesKey = @"SharedDirectories";
 static NSString * const VZPointingDeviceKey = @"PointingDevice";
 static NSString * const VZKeyboardDeviceKey = @"KeyboardDevice";
@@ -353,6 +354,7 @@ NSDictionary *VZVMDefaultOptions(void)
         VZNetworkModeKey: @"NAT",
         VZBridgeInterfaceKey: @"en0",
         VZBootRecoveryKey: @NO,
+        VZDisableGuestSIPKey: @NO,
         VZSharedDirectoriesKey: @[],
         VZPointingDeviceKey: @"MacTrackpad",
         VZKeyboardDeviceKey: @"MacKeyboard",
@@ -966,7 +968,8 @@ void VZRemovePaths(NSArray<NSString *> *paths)
                     VZActiveInternetDisplayName()]
                 : [mode isEqualToString:@"Disabled"] ? VZL(@"Disabled")
                                                       : mode;
-    } else if (indexPath.section == 2) {
+    } else if (indexPath.section == 2 &&
+               indexPath.row == (self.bundlePath ? 3 : 2)) {
         cell.textLabel.text = VZL(@"MAC Address");
         cell.detailTextLabel.text = self.options[VZMACAddressKey];
     } else if (indexPath.section == 3 && indexPath.row == 0) {

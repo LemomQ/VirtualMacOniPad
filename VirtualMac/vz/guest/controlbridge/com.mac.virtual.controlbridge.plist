@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Virtual Mac guest-side control bridge daemon (macOS VM payload).
+         Installed by the iPad host app's guest-tools payload to
+         /Library/VirtualMac/ControlBridge/vmhostd and loaded as a root
+         LaunchDaemon so it is available without a logged-in user. -->
+    <key>Label</key>
+    <string>com.mac.virtual.controlbridge</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Library/VirtualMac/ControlBridge/vmhostd</string>
+        <!-- Diagnostic builds only: time every read-only bridge op once the
+             host connects so a hanging iPad private API can be identified
+             from /tmp/vmhostd.log. -->
+        <string>--probe-on-connect</string>
+        <!-- Diagnostic builds only: log every relayed op name to
+             /tmp/vmhostd.log so the first op after a ControlCenter restart
+             can be identified as well. -->
+        <string>--verbose</string>
+    </array>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <!-- Restart only after an unsuccessful exit; a clean SIGTERM shutdown
+         (for example during payload upgrade) is not restarted. -->
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+
+    <key>ThrottleInterval</key>
+    <integer>5</integer>
+
+    <key>UserName</key>
+    <string>root</string>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+
+    <key>StandardOutPath</key>
+    <string>/tmp/com.mac.virtual.controlbridge.out.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>/tmp/com.mac.virtual.controlbridge.err.log</string>
+</dict>
+</plist>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Virtual Mac Host Controls: LSUIElement menu-bar agent that drives the
+         iPad host through the guest control bridge (vmhostd unix socket).
+         No Dock icon, no main window. -->
+    <key>CFBundleIdentifier</key>
+    <string>com.mac.virtual.controlbridge.panel</string>
+
+    <key>LSUIElement</key>
+    <true/>
+
+    <key>CFBundleExecutable</key>
+    <string>VMHostControls</string>
+
+    <key>CFBundleName</key>
+    <string>Virtual Mac Host Controls</string>
+
+    <key>LSMinimumSystemVersion</key>
+    <string>12.0</string>
+
+    <key>CFBundleShortVersionString</key>
+    <string>1.0</string>
+
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+</dict>
+</plist>

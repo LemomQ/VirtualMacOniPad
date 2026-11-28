@@ -15,6 +15,7 @@
 #import "VZLocalization.h"
 #import "VZSupport.h"
 #import "VZGuestTools.h"
+#import "VZControlBridge.h"
 #import "VZGuestRuntimePolicy.h"
 #import "VZTrackpadScrollBridge.h"
 #include <dlfcn.h>
@@ -4505,6 +4506,7 @@ static void VZWriteInstallationAttempt(NSString *attemptPath, NSString *state,
     setVMJetsamProtection(NO);
     gSoftwareKeyboardRequested = NO;
     pencilVsockReset();
+    VZControlBridgeReset();
     disconnectExternalDisplay();
     [gDisplayLayer removeFromSuperlayer];
     gDisplayLayer = nil;
@@ -5395,6 +5397,14 @@ static id makeConfiguration(NSString *bundlePath, NSDictionary *options,
         &bootArgumentError))
         fprintf(stderr, "[GuestTools] NVRAM update failed: %s\n",
                 bootArgumentError.localizedDescription.UTF8String);
+    // Per-VM temporary guest-SIP disable. Runs after the boot-argument update
+    // so the ControlCenter hook tokens are layered on top of the tokens the
+    // guest tools policy needs, and so a toggle-off only removes our own.
+    NSError *securityError = nil;
+    if (!VZGuestToolsConfigureSecurityState(auxiliaryStorage, bundlePath,
+        [options[@"DisableGuestSIP"] boolValue], &securityError))
+        fprintf(stderr, "[GuestSecurity] NVRAM update failed: %s\n",
+                securityError.localizedDescription.UTF8String);
     setObj(platform, "setAuxiliaryStorage:", auxiliaryStorage);
 
     NSData *hardwareModelData = [NSData dataWithContentsOfFile:
@@ -5715,6 +5725,7 @@ static void startVirtualMachineWorker(UIView *container, id delegate,
     setVMJetsamProtection(YES);
     gShiftPressedMask = 0;
     pencilVsockReset();
+    VZControlBridgeReset();
     VZGuestToolsReset();
     __atomic_store_n(&gPencilRelayEnabled,
         [options[VZApplePencilPressureTiltEnabledKey] boolValue],
@@ -5855,6 +5866,8 @@ static void startVirtualMachineWorker(UIView *container, id delegate,
         dumpRPCHandlers(gVirtualMachine, "after-start");
         setStatus(VZL(@"Virtual Mac running — preparing native PVG display"));
         pencilVsockSetup();
+        if (guestToolsEnabled)
+            VZControlBridgeAttachToVirtualMachine(gVirtualMachine);
         VZGuestToolsStartProvisioning(bundlePath, guestToolsEnabled,
                                       openGLAcceleration,
             [options[VZApplePencilPressureTiltEnabledKey] boolValue],
