@@ -53,7 +53,12 @@ echo
 
 mkdir -p "$OUT"
 
-echo "==> clang -o $OUT/nativecc.dylib $HERE/nativecc.m"
+# The volume proxy is opt-in: shipping builds must never let the guest's
+# sound slider drive the iPad host volume. Only the volume module's own tests
+# build with NCC_VOLUME_PROXY=1. The Wi-Fi/Bluetooth/AirDrop/brightness hooks
+# are unaffected.
+VOLUME_PROXY="${NCC_VOLUME_PROXY:-0}"
+echo "==> clang -o $OUT/nativecc.dylib $HERE/nativecc.m (volume proxy=$VOLUME_PROXY)"
 xcrun --sdk macosx clang \
     "${DYLIB_ARCHS[@]}" \
     -mmacosx-version-min=12.0 \
@@ -63,6 +68,7 @@ xcrun --sdk macosx clang \
     -fno-objc-arc \
     -Wall -Wextra \
     -Wno-unused-parameter \
+    -DNCC_VOLUME_PROXY="$VOLUME_PROXY" \
     -dynamiclib \
     -Wl,-install_name,/Library/VirtualMac/ControlBridge/nativecc/nativecc.dylib \
     -o "$OUT/nativecc.dylib" \

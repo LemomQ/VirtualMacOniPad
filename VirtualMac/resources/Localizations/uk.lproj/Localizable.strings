@@ -153,6 +153,7 @@
 "Metal BC Support" = "Підтримка Metal BC";
 "Microphone Input" = "Вход микрофона";
 "Minimum: %llu GB. The upper limit is determined by the filesystem." = "Минимум: %llu ГБ. Верхний предел определяется файловой системой.";
+"Mouse Scrolling Speed" = "Швидкість прокручування мишею";
 "Move Controls" = "Перемістити елементи керування";
 "Name" = "Назва";
 "Name Already Used" = "Имя уже используется";

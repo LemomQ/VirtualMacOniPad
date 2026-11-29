@@ -168,6 +168,10 @@ static CGFloat gScrollingSpeed = 0.25;
 // the bridge reconstructs is tuned for a full-size Mac trackpad, which is far
 // too fast on the small Magic Keyboard surface.
 static CGFloat gTrackpadScrollingSpeed = 0.5;
+// Presentation multiplier for mouse-wheel input (physical wheels and Magic
+// Mouse surface reports). The guest macOS wheel speed setting bottoms out on
+// iPad mice, so the app scales the injected travel instead.
+static CGFloat gMouseScrollingSpeed = 0.5;
 static BOOL gShowCursorWhenUsingTouch = YES;
 static BOOL gLastInputWasDirectTouch;
 static BOOL gCursorSuppressedForDirectTouch;
@@ -243,8 +247,9 @@ static BOOL systemPointerIsLocked(void);
 static void notePointerLockStateIfChanged(void);
 static void releasePointerLock(void);
 static void setStatus(NSString *status);
-static void applyTrackpadScrollingSpeed(void);
+static void applyScrollingSpeeds(void);
 static CGVector scaledDeviceScrollDelta(CGVector delta);
+static CGVector scaledWheelScrollDelta(CGVector delta);
 static void logSystemPointerSpeedPreferences(void);
 static void flushPendingScroll(void);
 static void queueScrollWheel(CGVector rawDelta, CGVector acceleratedDelta,
@@ -973,12 +978,18 @@ static BOOL gSurfaceMouseDirectionInverted;
 // data path the build uses: the device-delta path scales the deltas at the
 // call site (see scaledDeviceScrollDelta), and the reconstructed Mac-curve
 // bridge scales its injected displacement internally. 1.0 means untouched.
-static void applyTrackpadScrollingSpeed(void)
+static void applyScrollingSpeeds(void)
 {
     gTrackpadScrollingSpeed = MAX(0.1, MIN(1.0,
         [[VZAppSettings.sharedSettings
             stringForKey:VZTrackpadScrollingSpeedKey] doubleValue]));
     VZTrackpadScrollBridgeSetOutputScale(gTrackpadScrollingSpeed);
+    gMouseScrollingSpeed = MAX(0.1, MIN(1.0,
+        [[VZAppSettings.sharedSettings
+            stringForKey:VZMouseScrollingSpeedKey] doubleValue]));
+    // Magic Mouse surface input is reconstructed in its own pipeline; a plain
+    // wheel is scaled at its call site by scaledWheelScrollDelta().
+    VZSurfaceMouseScrollBridgeSetOutputScale(gMouseScrollingSpeed);
 }
 
 // The device-delta trackpad path hands iPadOS's own raw and accelerated deltas
@@ -988,6 +999,14 @@ static CGVector scaledDeviceScrollDelta(CGVector delta)
 {
     return CGVectorMake(delta.dx * gTrackpadScrollingSpeed,
                         delta.dy * gTrackpadScrollingSpeed);
+}
+
+// A physical mouse wheel is discrete input; scaling both the raw and the
+// accelerated delta keeps AppKit's per-notch travel in proportion.
+static CGVector scaledWheelScrollDelta(CGVector delta)
+{
+    return CGVectorMake(delta.dx * gMouseScrollingSpeed,
+                        delta.dy * gMouseScrollingSpeed);
 }
 
 // iPadOS stores its "Pointer Control > Mouse Options > Scrolling Speed" value
@@ -2124,28 +2143,43 @@ static bool pencilVsockSend(uint8_t type, float pressure,
             // its speed already follows the iPadOS pointer scrolling-speed
             // setting; the trackpad speed setting scales it further.
             gTrackpadDirectionInverted = _vzDirectionInverted;
-            queueScrollWheel(scaledDeviceScrollDelta(_vzRawDelta),
-                             scaledDeviceScrollDelta(_vzAcceleratedDelta),
-                             _vzDirectionInverted, 0, 0,
-                             hidMomentumPhaseFromUIKitPhase(_vzMomentumPhase));
+            CGVector rawDelta = scaledDeviceScrollDelta(_vzRawDelta);
+            CGVector acceleratedDelta =
+                scaledDeviceScrollDelta(_vzAcceleratedDelta);
+            NSUInteger momentumPhase =
+                hidMomentumPhaseFromUIKitPhase(_vzMomentumPhase);
+            // Keep the two-finger gesture on one axis, and its momentum tail
+            // on the same axis, before the coalescer sums the deltas.
+            VZUIKitScrollAxisFilter(&rawDelta, &acceleratedDelta,
+                                    _vzHIDPhase, momentumPhase);
+            queueScrollWheel(rawDelta, acceleratedDelta,
+                             _vzDirectionInverted, 0, 0, momentumPhase);
         } else if (category == 3) {
             // Magic Mouse surface reports have contact phases but no native
             // macOS momentum on supported iPadOS. Reconstruct that stage in
             // an independent pipeline; a conventional wheel remains below.
             gSurfaceMouseDirectionInverted = _vzDirectionInverted;
-            if (_vzMomentumPhase == 0)
+            if (_vzMomentumPhase == 0) {
                 VZSurfaceMouseScrollBridgeHandle(
                     _vzRawDelta, _vzHIDPhase, _vzEventTimestamp);
-            else
-                queueScrollWheel(
-                    _vzRawDelta, _vzAcceleratedDelta,
-                    _vzDirectionInverted, 1, 0,
-                    hidMomentumPhaseFromUIKitPhase(_vzMomentumPhase));
+            } else {
+                CGVector rawDelta = scaledWheelScrollDelta(_vzRawDelta);
+                CGVector acceleratedDelta =
+                    scaledWheelScrollDelta(_vzAcceleratedDelta);
+                NSUInteger momentumPhase =
+                    hidMomentumPhaseFromUIKitPhase(_vzMomentumPhase);
+                VZUIKitScrollAxisFilter(&rawDelta, &acceleratedDelta, 0,
+                                        momentumPhase);
+                queueScrollWheel(rawDelta, acceleratedDelta,
+                                 _vzDirectionInverted, 1, 0,
+                                 momentumPhase);
+            }
         } else {
             // A wheel has no contact phase. Preserve the proven display-rate
             // coalescing for high-report-rate mice; Magic Mouse momentum is
             // already generated by the host HID stack.
-            queueScrollWheel(_vzRawDelta, _vzAcceleratedDelta,
+            queueScrollWheel(scaledWheelScrollDelta(_vzRawDelta),
+                             scaledWheelScrollDelta(_vzAcceleratedDelta),
                              _vzDirectionInverted, 0, 0, 0);
         }
     }
@@ -2588,26 +2622,40 @@ static void sendSoftwareChord(UIKeyboardHIDUsage usage, BOOL shifted,
         if (gDebugLogging)
             gScrollReceivedEventCount++;
         gTrackpadDirectionInverted = recognizer.vzDirectionInverted;
-        queueScrollWheel(scaledDeviceScrollDelta(recognizer.vzRawDelta),
-                         scaledDeviceScrollDelta(
-                             recognizer.vzAcceleratedDelta),
+        CGVector rawDelta =
+            scaledDeviceScrollDelta(recognizer.vzRawDelta);
+        CGVector acceleratedDelta = scaledDeviceScrollDelta(
+            recognizer.vzAcceleratedDelta);
+        NSUInteger momentumPhase = hidMomentumPhaseFromUIKitPhase(
+            recognizer.vzMomentumPhase);
+        VZUIKitScrollAxisFilter(&rawDelta, &acceleratedDelta, phase,
+                                momentumPhase);
+        queueScrollWheel(rawDelta, acceleratedDelta,
                          recognizer.vzDirectionInverted, 0, phase,
                          recognizer.vzMomentumPhase);
     } else if (deviceCategory == 3) {
         gSurfaceMouseDirectionInverted = recognizer.vzDirectionInverted;
-        if (recognizer.vzMomentumPhase == 0)
+        if (recognizer.vzMomentumPhase == 0) {
             VZSurfaceMouseScrollBridgeHandle(
                 recognizer.vzRawDelta, phase,
                 recognizer.vzEventTimestamp);
-        else
-            queueScrollWheel(
-                recognizer.vzRawDelta, recognizer.vzAcceleratedDelta,
-                recognizer.vzDirectionInverted, 1, 0,
-                hidMomentumPhaseFromUIKitPhase(
-                    recognizer.vzMomentumPhase));
+        } else {
+            CGVector rawDelta =
+                scaledWheelScrollDelta(recognizer.vzRawDelta);
+            CGVector acceleratedDelta = scaledWheelScrollDelta(
+                recognizer.vzAcceleratedDelta);
+            NSUInteger momentumPhase = hidMomentumPhaseFromUIKitPhase(
+                recognizer.vzMomentumPhase);
+            VZUIKitScrollAxisFilter(&rawDelta, &acceleratedDelta, 0,
+                                    momentumPhase);
+            queueScrollWheel(rawDelta, acceleratedDelta,
+                             recognizer.vzDirectionInverted, 1, 0,
+                             momentumPhase);
+        }
     } else {
-        queueScrollWheel(recognizer.vzRawDelta,
-                         recognizer.vzAcceleratedDelta,
+        queueScrollWheel(scaledWheelScrollDelta(recognizer.vzRawDelta),
+                         scaledWheelScrollDelta(
+                             recognizer.vzAcceleratedDelta),
                          recognizer.vzDirectionInverted,
                          deviceCategory,
                          phase,
@@ -3545,9 +3593,10 @@ static bool pencilVsockSend(uint8_t type, float pressure,
     gShowCursorWhenUsingTouch = [VZAppSettings.sharedSettings
         boolForKey:VZShowCursorWhenUsingTouchKey];
     notePointerInputSource(gLastInputWasDirectTouch);
-    applyTrackpadScrollingSpeed();
-    printf("[VirtualMac] scroll settings speed=%.2f trackpad=%.2f\n",
-           gScrollingSpeed, gTrackpadScrollingSpeed);
+    applyScrollingSpeeds();
+    printf("[VirtualMac] scroll settings speed=%.2f trackpad=%.2f "
+           "mouse=%.2f\n",
+           gScrollingSpeed, gTrackpadScrollingSpeed, gMouseScrollingSpeed);
     [self updatePointerLockPreference];
     if (gStatusLabel)
         gStatusLabel.hidden = !shouldShowStatusLabel();
@@ -6219,9 +6268,10 @@ static void disconnectExternalDisplay(void) {
     gScrollingSpeed = MAX(0.1, MIN(1.0,
         [[VZAppSettings.sharedSettings stringForKey:VZScrollingSpeedKey]
             doubleValue]));
-    applyTrackpadScrollingSpeed();
-    printf("[VirtualMac] scroll settings speed=%.2f trackpad=%.2f\n",
-           gScrollingSpeed, gTrackpadScrollingSpeed);
+    applyScrollingSpeeds();
+    printf("[VirtualMac] scroll settings speed=%.2f trackpad=%.2f "
+           "mouse=%.2f\n",
+           gScrollingSpeed, gTrackpadScrollingSpeed, gMouseScrollingSpeed);
     self.window = [[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds]
         autorelease];
     VZViewController *controller =

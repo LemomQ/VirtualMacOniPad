@@ -153,6 +153,7 @@
 "Metal BC Support" = "Metal BC-támogatás";
 "Microphone Input" = "Mikrofonbemenet";
 "Minimum: %llu GB. The upper limit is determined by the filesystem." = "Minimum: %llu GB. A felső határt a fájlrendszer határozza meg.";
+"Mouse Scrolling Speed" = "Egérgörgetési sebesség";
 "Move Controls" = "Vezérlők áthelyezése";
 "Name" = "Név";
 "Name Already Used" = "A név már használatban van";

@@ -28,3 +28,4 @@ DeviceCrashLogs/
 
 # Diagnostics exports pulled off the device are large and local-only.
 VirtualMac-Diagnostics-*/
+.worktrees/

@@ -1,7 +1,9 @@
 # Virtual Mac Host Controls (`VMHostControls.app`)
 
 Guest-side (macOS VM) **menu-bar app** for the Virtual Mac control bridge. It
-lets the logged-in guest user drive the iPad host without a terminal:
+lets the logged-in guest user drive the iPad host without a terminal.
+The menu is deliberately limited to brightness and clipboard sync; the Wi-Fi,
+Bluetooth, volume, device-info and open-URL controls were removed:
 
 - **status line** — `iPad: connected` / `iPad: disconnected` /
   `iPad: host_unavailable`, kept fresh by a background `{"op":"ping"}` every
@@ -9,15 +11,7 @@ lets the logged-in guest user drive the iPad host without a terminal:
 - **brightness** — menu item with an `NSSlider` (0..1). `brightness.get` is
   sent when the menu opens; dragging sends `brightness.set` debounced by
   ~80 ms, coalescing a whole drag into one request per pause;
-- **Wi-Fi 开/关** — checkable item backed by `wifi.get` (refresh) and
-  `wifi.set` (toggle);
-- **蓝牙** — a status line (`蓝牙: 已开启` / `蓝牙: 已关闭` / `蓝牙: 不可用
-  （code）`) plus a checkable `蓝牙 开/关` toggle backed by `bluetooth.get`
-  (refresh, sent when the menu opens) and `bluetooth.set`
-  (`{"op":"bluetooth.set","enabled":bool}`). After a toggle the app re-reads
-  `bluetooth.get`; `unsupported_operation` / other errors are reported in the
-  status line, never in a modal alert;
-- **控制中心亮度同步（实验）** — a status line from the local
+- **控制中心亮度同步** — a status line from the local
   `{"op":"nativecc.status"}` reply (`sip` = `enabled`|`disabled`, `injected`
   bool, `dylib` path, optional `hint`) plus `启用注入` (`nativecc.enable`) and
   `关闭注入` (`nativecc.disable`). If `nativecc.enable` replies
@@ -52,11 +46,6 @@ lets the logged-in guest user drive the iPad host without a terminal:
   `/tmp/com.mac.virtual.controlbridge.panel.lock` keeps a second instance from
   starting: two loops would see each other's writes as local copies and bounce
   text between them.
-- **device info** — dynamic item with iPad model identifier, iPadOS version,
-  battery percentage and charging state from `host.info`, refreshed when the
-  menu opens and when the host (re)connects;
-- **在 iPad 上打开 URL…** — `NSAlert` with an `NSTextField` →
-  `{"op":"open.url","url":"..."}`;
 - **重新连接 / 关于 / 退出**.
 
 It is a local client of `vmhostd`; the wire details are unchanged from

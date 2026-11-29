@@ -153,6 +153,7 @@
 "Metal BC Support" = "Sokongan Metal BC";
 "Microphone Input" = "Input Mikrofon";
 "Minimum: %llu GB. The upper limit is determined by the filesystem." = "Minimum: %llu GB. Had atas ditentukan oleh sistem fail.";
+"Mouse Scrolling Speed" = "Kelajuan tatal tetikus";
 "Move Controls" = "Pindahkan Kawalan";
 "Name" = "Nama";
 "Name Already Used" = "Nama Telah Digunakan";

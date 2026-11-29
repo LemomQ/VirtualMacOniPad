@@ -153,6 +153,7 @@
 "Metal BC Support" = "Metal BC -tuki";
 "Microphone Input" = "Mikrofonitulo";
 "Minimum: %llu GB. The upper limit is determined by the filesystem." = "Vähintään %llu Gt. Ylärajan määrää tiedostojärjestelmä.";
+"Mouse Scrolling Speed" = "Hiiren vieritysnopeus";
 "Move Controls" = "Siirrä säätimiä";
 "Name" = "Nimi";
 "Name Already Used" = "Nimi on jo käytössä";

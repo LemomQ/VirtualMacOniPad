@@ -153,6 +153,7 @@
 "Metal BC Support" = "Hỗ trợ Metal BC";
 "Microphone Input" = "Đầu vào micrô";
 "Minimum: %llu GB. The upper limit is determined by the filesystem." = "Tối thiểu: %llu GB. Giới hạn trên do hệ thống tệp quyết định.";
+"Mouse Scrolling Speed" = "Tốc độ cuộn chuột";
 "Move Controls" = "Di chuyển nút điều khiển";
 "Name" = "Tên";
 "Name Already Used" = "Tên đã được sử dụng";

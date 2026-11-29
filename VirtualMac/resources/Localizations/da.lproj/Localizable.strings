@@ -153,6 +153,7 @@
 "Metal BC Support" = "Understøttelse af Metal BC";
 "Microphone Input" = "Mikrofonindgang";
 "Minimum: %llu GB. The upper limit is determined by the filesystem." = "Minimum: %llu GB. Den øvre grænse bestemmes af filsystemet.";
+"Mouse Scrolling Speed" = "Rullehastighed for mus";
 "Move Controls" = "Flyt betjeningsmuligheder";
 "Name" = "Navn";
 "Name Already Used" = "Navnet er allerede i brug";

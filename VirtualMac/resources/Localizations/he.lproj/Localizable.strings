@@ -153,6 +153,7 @@
 "Metal BC Support" = "תמיכה ב‑Metal BC";
 "Microphone Input" = "קלט מיקרופון";
 "Minimum: %llu GB. The upper limit is determined by the filesystem." = "מינימום: %llu GB. הגבול העליון נקבע על ידי מערכת הקבצים.";
+"Mouse Scrolling Speed" = "מהירות גלילת העכבר";
 "Move Controls" = "הזזת הפקדים";
 "Name" = "שם";
 "Name Already Used" = "השם כבר בשימוש";

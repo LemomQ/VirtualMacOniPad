@@ -153,6 +153,7 @@
 "Metal BC Support" = "Podrška za Metal BC";
 "Microphone Input" = "Ulaz mikrofona";
 "Minimum: %llu GB. The upper limit is determined by the filesystem." = "Najmanje: %llu GB. Gornju granicu određuje datotečni sustav.";
+"Mouse Scrolling Speed" = "Brzina pomicanja mišem";
 "Move Controls" = "Premjesti kontrole";
 "Name" = "Naziv";
 "Name Already Used" = "Naziv se već koristi";

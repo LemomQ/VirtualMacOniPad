@@ -153,6 +153,7 @@
 "Metal BC Support" = "Ondersteuning voor Metal BC";
 "Microphone Input" = "Microfooninvoer";
 "Minimum: %llu GB. The upper limit is determined by the filesystem." = "Minimum: %llu GB. De bovengrens wordt bepaald door het bestandssysteem.";
+"Mouse Scrolling Speed" = "Snelheid van muisscrollen";
 "Move Controls" = "Regelaars verplaatsen";
 "Name" = "Naam";
 "Name Already Used" = "Naam al in gebruik";

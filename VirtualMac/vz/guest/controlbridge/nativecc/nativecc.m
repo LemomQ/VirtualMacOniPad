@@ -494,7 +494,9 @@ void NCCModuleLog(NSString *format, ...)
  * self-gate passed. */
 extern void NCCInstallWiFiHooks(void);
 extern void NCCInstallBluetoothHooks(void);
+#if NCC_VOLUME_PROXY
 extern void NCCInstallVolumeHooks(void);
+#endif
 extern void NCCInstallAirDropHooks(void);
 
 static void ncc_poll_host(void)
@@ -1220,7 +1222,12 @@ __attribute__((constructor)) static void ncc_constructor(void)
     ncc_start_worker();
     NCCInstallWiFiHooks();
     NCCInstallBluetoothHooks();
+#if NCC_VOLUME_PROXY
+    // Off by design: the guest's sound slider must control the guest's own
+    // audio device. Proxying it to the iPad host volume is a bug, not a
+    // feature (see ncc_module_api.h).
     NCCInstallVolumeHooks();
+#endif
     NCCInstallAirDropHooks();
 }
 

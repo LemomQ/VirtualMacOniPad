@@ -153,6 +153,7 @@
 "Metal BC Support" = "Compatibilidade com Metal BC";
 "Microphone Input" = "Entrada do microfone";
 "Minimum: %llu GB. The upper limit is determined by the filesystem." = "Mínimo: %llu GB. O limite superior é determinado pelo sistema de arquivos.";
+"Mouse Scrolling Speed" = "Velocidade de rolagem do rato";
 "Move Controls" = "Mover controles";
 "Name" = "Nome";
 "Name Already Used" = "Nome já usado";

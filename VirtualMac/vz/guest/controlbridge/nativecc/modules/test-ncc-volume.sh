@@ -156,7 +156,7 @@ echo "  out:     $OUT"
 echo
 
 echo "[build]"
-if ! OUT="$OUT" "$NCC/build.sh" >"$OUT/build.log" 2>&1; then
+if ! NCC_VOLUME_PROXY=1 OUT="$OUT" "$NCC/build.sh" >"$OUT/build.log" 2>&1; then
     tail -40 "$OUT/build.log"
     fail "build.sh"
     echo; echo "$FAIL failure(s)"; exit 1

@@ -23,6 +23,7 @@ NSString * const VZKeyboardCrashWorkaroundKey = @"KeyboardCrashWorkaround";
 NSString * const VZExternalDisplayScrollFixKey = @"ExternalDisplayScrollFix";
 NSString * const VZScrollingSpeedKey = @"ScrollingSpeed";
 NSString * const VZTrackpadScrollingSpeedKey = @"TrackpadScrollingSpeed";
+NSString * const VZMouseScrollingSpeedKey = @"MouseScrollingSpeed";
 NSString * const VZPointerLockKey = @"PointerLock";
 NSString * const VZHUDOpacityKey = @"HUDOpacity";
 NSString * const VZDebugLoggingKey = @"DebugLogging";
@@ -111,6 +112,10 @@ BOOL VZIsRootHideEnvironment(void)
         // Mac trackpad; the much shorter Magic Keyboard surface covers the
         // same distance in far less finger travel, so start it slower.
         VZTrackpadScrollingSpeedKey: @"0.5",
+        // Guest macOS already applies wheel acceleration; iPad mice feel far
+        // too fast even at the guest's lowest scroll setting, so halve the
+        // injected wheel travel by default (the settings slider tunes it).
+        VZMouseScrollingSpeedKey: @"0.5",
         // Off by default: the lock only works while some motion source keeps
         // reaching the app (trackpad hover deltas, or a GCMouse). A locked
         // pointer with neither leaves the user without any pointer at all.

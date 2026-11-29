@@ -19,6 +19,14 @@ Everything in this directory is guest-side. Nothing here is required for the
 CLI/menu-bar host control path (`vmhostctl`, `VMHostControls.app`), which keeps
 working regardless of SIP.
 
+> **Volume proxy is opt-in only (v1.3.12).** The guest's sound slider must
+> control the guest's own virtual audio device, never the iPad host volume. The
+> volume module is therefore compiled only when building with
+> `NCC_VOLUME_PROXY=1` (its dedicated tests do that); the shipped payload
+> contains the brightness and Wi-Fi/Bluetooth/AirDrop hooks only, and its
+> `__interpose` section has just the seven DisplayServices entries. The
+> host-side `volume.*` bridge ops remain available to `vmhostctl`.
+
 | File | Purpose |
 | --- | --- |
 | `nativecc.m` | arm64e dylib: self-gate, 7 `DisplayServices*` interposes, shadow brightness + debounce worker, unix-socket JSON client, `DisplayServicesClient` swizzles, ExtensionKit env propagation |

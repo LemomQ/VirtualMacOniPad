@@ -42,6 +42,8 @@
 
 #import "../ncc_module_api.h"
 
+#if NCC_VOLUME_PROXY
+
 #import <CoreAudio/CoreAudio.h>
 
 #include <math.h>
@@ -662,3 +664,5 @@ void NCCVolumeSelfTest(void)
     NCCModuleLog(@"Volume: self-test prog=%s active=%d ready=%d value=%.3f",
                  NCCModuleProgramName(), g_active, g_ready, g_volume);
 }
+
+#endif /* NCC_VOLUME_PROXY */

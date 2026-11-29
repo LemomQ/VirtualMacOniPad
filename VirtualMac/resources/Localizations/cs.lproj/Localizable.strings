@@ -153,6 +153,7 @@
 "Metal BC Support" = "Podpora Metal BC";
 "Microphone Input" = "Vstup mikrofonu";
 "Minimum: %llu GB. The upper limit is determined by the filesystem." = "Minimum: %llu GB. Horní limit určuje souborový systém.";
+"Mouse Scrolling Speed" = "Rychlost posouvání myší";
 "Move Controls" = "Přesunout ovládací prvky";
 "Name" = "Název";
 "Name Already Used" = "Název se už používá";

@@ -17,9 +17,12 @@
 
 // Volume host capability extension (iPadOS host side of the control bridge).
 //
-// The guest's native volume UI (ControlCenter and /System/Library/ExtensionKit/
-// Extensions/Sound.appex) is served by this file over the existing unix-socket
-// bridge; the guest side is
+// CLI-only in shipping builds: the guest's Control Center / Sound slider must
+// control the guest's own virtual audio device, never the iPad host volume, so
+// the nativecc volume module is no longer compiled by default (see
+// nativecc/ncc_module_api.h, NCC_VOLUME_PROXY). These ops stay so vmhostctl
+// and any future explicitly opted-in client can still reach the host volume.
+// The guest side that used to call them is
 // vz/guest/controlbridge/nativecc/modules/ncc_volume.m, which forwards the
 // CoreAudio main-volume/mute properties here:
 //

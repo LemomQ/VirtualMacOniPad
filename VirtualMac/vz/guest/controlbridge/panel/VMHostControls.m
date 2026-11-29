@@ -12,17 +12,15 @@
  * /var/run/com.mac.virtual.controlbridge.sock, with a /tmp fallback when the
  * daemon runs unprivileged, and $VMHOSTD_SOCKET overriding both).
  *
- * Menu:
+ * Menu (deliberately limited to brightness and clipboard sync; the Wi-Fi,
+ * Bluetooth, volume, device-info and open-URL controls were removed):
  *   - status line ("iPad: connected" / "disconnected" / "host_unavailable"),
  *     refreshed by a background ping every 5 s;
  *   - brightness slider (brightness.get on menu open, debounced
  *     brightness.set while dragging);
- *   - Wi-Fi on/off checkable item (wifi.get / wifi.set);
- *   - Bluetooth status line + on/off checkable item (bluetooth.get /
- *     bluetooth.set, re-read with bluetooth.get after a toggle);
- *   - "控制中心亮度同步（实验）" section: status line from the local op
- *     nativecc.status (sip / injected / dylib / hint) plus 启用注入
- *     (nativecc.enable) and 关闭注入 (nativecc.disable); a
+ *   - Control Center brightness sync: status line from the local op
+ *     nativecc.status (sip / injected / dylib / hint) plus 启用亮度同步
+ *     (nativecc.enable) and 关闭亮度同步 (nativecc.disable); a
  *     {"error":"sip_enabled"} reply shows the Chinese-first guest-SIP
  *     instructions (status line + NSAlert);
  *   - clipboard submenu (clipboard.get -> local pasteboard, clipboard.set with
@@ -35,8 +33,6 @@
  *     "Pasted from" banner per content read), and pushes local changes with
  *     clipboard.set.  Both sides' changeCount suppress echoes.
  *     Preference: NSUserDefaults key VMHClipboardAutoSync (default on).
- *   - device info line (host.info: model identifier, iPadOS, battery);
- *   - "open URL on iPad" (NSAlert + NSTextField -> open.url);
  *   - reconnect / about / quit.
  *
  * All socket I/O runs on one private serial dispatch queue; the AppKit main
@@ -1158,43 +1154,15 @@ static int VMHRunMockProbe(NSString *socketPath)
     self.brightnessValueLabel = valueLabel;
     [menu addItem:brightnessMenuItem];
 
-    /* Wi-Fi on/off. */
-    self.wifiMenuItem = [[NSMenuItem alloc] initWithTitle:@"Wi-Fi 开/关"
-                                                   action:@selector(toggleWiFi:)
-                                            keyEquivalent:@""];
-    self.wifiMenuItem.target = self;
-    self.wifiMenuItem.state = NSControlStateValueMixed;
-    self.wifiMenuItem.enabled = YES;
-    self.wifiMenuItem.toolTip = @"读取 / 切换 iPad Wi-Fi 电源";
-    [menu addItem:self.wifiMenuItem];
-
-    /* Bluetooth: status line + on/off toggle. */
-    [menu addItem:[NSMenuItem separatorItem]];
-
-    self.bluetoothStatusMenuItem =
-        [[NSMenuItem alloc] initWithTitle:@"蓝牙: 状态未知"
-                                   action:nil
-                            keyEquivalent:@""];
-    self.bluetoothStatusMenuItem.enabled = NO;
-    self.bluetoothStatusMenuItem.toolTip = @"iPad 蓝牙电源状态（bluetooth.get）";
-    [menu addItem:self.bluetoothStatusMenuItem];
-
-    self.bluetoothMenuItem =
-        [[NSMenuItem alloc] initWithTitle:@"蓝牙 开/关"
-                                   action:@selector(toggleBluetooth:)
-                            keyEquivalent:@""];
-    self.bluetoothMenuItem.target = self;
-    self.bluetoothMenuItem.state = NSControlStateValueMixed;
-    self.bluetoothMenuItem.enabled = YES;
-    self.bluetoothMenuItem.toolTip = @"读取 / 切换 iPad 蓝牙电源";
-    [menu addItem:self.bluetoothMenuItem];
-
-    /* Native Control Center brightness sync (experimental; local vmhostd ops
-     * nativecc.status / nativecc.enable / nativecc.disable). */
+    /* Brightness sync with the guest's own Control Center: the injected
+     * nativecc dylib redirects the Control Center brightness slider (and the
+     * keyboard brightness keys) to the iPad backlight.  This is the only
+     * non-clipboard feature left in the panel; Wi-Fi / Bluetooth / volume
+     * proxy controls were removed on purpose. */
     [menu addItem:[NSMenuItem separatorItem]];
 
     self.nativeCCStatusMenuItem =
-        [[NSMenuItem alloc] initWithTitle:@"控制中心亮度同步（实验）: 状态未知"
+        [[NSMenuItem alloc] initWithTitle:@"控制中心亮度同步: 状态未知"
                                    action:nil
                             keyEquivalent:@""];
     self.nativeCCStatusMenuItem.enabled = NO;
@@ -1203,7 +1171,7 @@ static int VMHRunMockProbe(NSString *socketPath)
     [menu addItem:self.nativeCCStatusMenuItem];
 
     self.nativeCCEnableMenuItem =
-        [[NSMenuItem alloc] initWithTitle:@"启用注入"
+        [[NSMenuItem alloc] initWithTitle:@"启用亮度同步（注入控制中心）"
                                    action:@selector(enableNativeCC:)
                             keyEquivalent:@""];
     self.nativeCCEnableMenuItem.target = self;
@@ -1213,7 +1181,7 @@ static int VMHRunMockProbe(NSString *socketPath)
     [menu addItem:self.nativeCCEnableMenuItem];
 
     self.nativeCCDisableMenuItem =
-        [[NSMenuItem alloc] initWithTitle:@"关闭注入"
+        [[NSMenuItem alloc] initWithTitle:@"关闭亮度同步（撤销注入）"
                                    action:@selector(disableNativeCC:)
                             keyEquivalent:@""];
     self.nativeCCDisableMenuItem.target = self;
@@ -1268,23 +1236,6 @@ static int VMHRunMockProbe(NSString *socketPath)
     clipboardItem.submenu = clipboardMenu;
     clipboardItem.enabled = YES;
     [menu addItem:clipboardItem];
-
-    /* Device information. */
-    self.deviceInfoMenuItem =
-        [[NSMenuItem alloc] initWithTitle:@"iPad 设备信息: 未连接"
-                                  action:nil
-                           keyEquivalent:@""];
-    self.deviceInfoMenuItem.enabled = NO;
-    [menu addItem:self.deviceInfoMenuItem];
-
-    /* Open URL on the iPad. */
-    NSMenuItem *openURLItem =
-        [[NSMenuItem alloc] initWithTitle:@"在 iPad 上打开 URL…"
-                                   action:@selector(openURLOniPad:)
-                            keyEquivalent:@""];
-    openURLItem.target = self;
-    openURLItem.enabled = YES;
-    [menu addItem:openURLItem];
 
     [menu addItem:[NSMenuItem separatorItem]];
 
@@ -1414,24 +1365,6 @@ static int VMHRunMockProbe(NSString *socketPath)
             [self handleBrightnessReply:brightnessReply error:brightnessError];
         });
 
-        NSError *wifiError = nil;
-        NSDictionary *wifiReply = VMHPerformRequest(
-            @{ @"op" : @"wifi.get" }, socketPath, NULL, &wifiError);
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [self handleWiFiReply:wifiReply
-                           error:wifiError
-                   userInitiated:NO];
-        });
-
-        NSError *bluetoothError = nil;
-        NSDictionary *bluetoothReply = VMHPerformRequest(
-            @{ @"op" : @"bluetooth.get" }, socketPath, NULL, &bluetoothError);
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [self handleBluetoothReply:bluetoothReply
-                                 error:bluetoothError
-                         userInitiated:NO];
-        });
-
         NSError *nativeCCError = nil;
         NSDictionary *nativeCCReply = VMHPerformRequest(
             @{ @"op" : @"nativecc.status" }, socketPath, NULL, &nativeCCError);
@@ -1439,13 +1372,6 @@ static int VMHRunMockProbe(NSString *socketPath)
             [self handleNativeCCStatusReply:nativeCCReply
                                       error:nativeCCError
                               userInitiated:NO];
-        });
-
-        NSError *infoError = nil;
-        NSDictionary *infoReply = VMHPerformRequest(
-            @{ @"op" : @"host.info" }, socketPath, NULL, &infoError);
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [self handleHostInfoReply:infoReply error:infoError];
         });
 
         NSError *clipboardError = nil;
@@ -1467,11 +1393,11 @@ static int VMHRunMockProbe(NSString *socketPath)
                   error:(NSError *)error
     requestInfoOnConnect:(BOOL)fetchInfoOnConnect
 {
+    (void)fetchInfoOnConnect;
     if (error != nil) {
         VMHLog(@"ping: %@", error.localizedDescription);
         [self setStatus:@"iPad: disconnected"];
         self.hostConnected = NO;
-        self.deviceInfoMenuItem.title = @"iPad 设备信息: 控制服务不可用";
         return;
     }
 
@@ -1479,21 +1405,15 @@ static int VMHRunMockProbe(NSString *socketPath)
     if (code != nil) {
         if ([code isEqualToString:@"host_unavailable"]) {
             [self setStatus:@"iPad: host_unavailable"];
-            self.deviceInfoMenuItem.title = @"iPad 设备信息: 主机未连接";
         } else {
             [self setStatus:[NSString stringWithFormat:@"iPad: %@", code]];
-            self.deviceInfoMenuItem.title =
-                @"iPad 设备信息: 不可用";
         }
         self.hostConnected = NO;
         return;
     }
 
-    BOOL wasConnected = self.hostConnected;
     [self setStatus:@"iPad: connected"];
     self.hostConnected = YES;
-    if (fetchInfoOnConnect && !wasConnected)
-        [self requestDeviceInfo];
 }
 
 - (void)handleBrightnessReply:(NSDictionary *)reply error:(NSError *)error

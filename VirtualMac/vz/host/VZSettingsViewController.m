@@ -237,7 +237,7 @@ static NSString *VZSettingsFittingTitle(UITableView *tableView,
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section
 {
     (void)tableView;
-    return section == 0 ? 4 : section == 1 ? 7 : section == 2 ? 5 :
+    return section == 0 ? 4 : section == 1 ? 7 : section == 2 ? 6 :
         section == 3 ? 3 : section == 4 ? 3 : section == 5 ? 2 :
         section == 6 ? 1 : 4;
 }
@@ -419,6 +419,18 @@ static NSString *VZSettingsFittingTitle(UITableView *tableView,
         [toggle addTarget:self action:@selector(inputToggleChanged:)
             forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = toggle;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    } else if (indexPath.section == 2 && indexPath.row == 5) {
+        cell.textLabel.text = VZL(@"Mouse Scrolling Speed");
+        UISlider *slider = [[[UISlider alloc] initWithFrame:
+            CGRectMake(0, 0, 180, 32)] autorelease];
+        slider.minimumValue = 0.1;
+        slider.maximumValue = 1.0;
+        slider.value = [[settings stringForKey:VZMouseScrollingSpeedKey]
+            floatValue];
+        [slider addTarget:self action:@selector(mouseScrollingSpeedChanged:)
+            forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView = slider;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
     } else if (indexPath.section == 2) {
         NSArray *titles = @[
@@ -605,6 +617,13 @@ static NSString *VZSettingsFittingTitle(UITableView *tableView,
     [VZAppSettings.sharedSettings setString:
         [NSString stringWithFormat:@"%.2f", sender.value]
         forKey:VZTrackpadScrollingSpeedKey];
+}
+
+- (void)mouseScrollingSpeedChanged:(UISlider *)sender
+{
+    [VZAppSettings.sharedSettings setString:
+        [NSString stringWithFormat:@"%.2f", sender.value]
+        forKey:VZMouseScrollingSpeedKey];
 }
 
 - (void)chooseHUDVisibilityFrom:(UITableViewCell *)cell

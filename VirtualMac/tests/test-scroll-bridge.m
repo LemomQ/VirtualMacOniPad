@@ -28,6 +28,138 @@ static void resetCapture(void)
     VZTrackpadScrollBridgeReset();
 }
 
+
+// ---------------------------------------------------------------------------
+// UIKit device-delta axis filter (the stream iPadOS actually delivers for the
+// Magic Keyboard trackpad: UIScrollEvent categories 1/2 with its own
+// acceleration and momentum).
+// ---------------------------------------------------------------------------
+
+// A vertical two-finger scroll always carries a little sideways drift. The
+// filter must keep the guest-visible stream on one axis and carry the same
+// axis into the momentum tail.
+static void testUIKitVerticalGestureCollapsesSidewaysDrift(void)
+{
+    VZTrackpadScrollBridgeReset();
+    CGVector raw = CGVectorMake(1.0, 3.7);   // ~15 degrees of drift
+    CGVector accelerated = CGVectorMake(4.0, 15.0);
+    VZUIKitScrollAxisFilter(&raw, &accelerated, 1, 0);
+    NSCAssert(raw.dx == 0 && accelerated.dx == 0,
+              @"vertical began event leaked horizontal (raw=%.2f accel=%.2f)",
+              raw.dx, accelerated.dx);
+    NSCAssert(raw.dy > 0, @"vertical began event lost its vertical travel");
+    for (NSUInteger index = 0; index < 20; index++) {
+        raw = CGVectorMake(1.2, 8.0);
+        accelerated = CGVectorMake(5.0, 32.0);
+        VZUIKitScrollAxisFilter(&raw, &accelerated, 4, 0);
+        NSCAssert(raw.dx == 0 && accelerated.dx == 0,
+                  @"vertical changed event %lu leaked horizontal",
+                  (unsigned long)index);
+        NSCAssert(raw.dy > 0, @"vertical changed event lost vertical travel");
+    }
+    raw = CGVectorMake(0, 0);
+    accelerated = CGVectorMake(0, 0);
+    VZUIKitScrollAxisFilter(&raw, &accelerated, 8, 0);
+    raw = CGVectorMake(0.9, 7.0);
+    accelerated = CGVectorMake(4.0, 28.0);
+    VZUIKitScrollAxisFilter(&raw, &accelerated, 0, 1);
+    NSCAssert(raw.dx == 0 && accelerated.dx == 0,
+              @"momentum tail drifted horizontally (%.2f)", raw.dx);
+    NSCAssert(raw.dy > 0, @"momentum tail lost its vertical travel");
+}
+
+// The mirror case: a horizontal swipe must not leak vertical motion, and its
+// momentum tail must stay horizontal.
+static void testUIKitHorizontalGestureCollapsesVerticalJitter(void)
+{
+    VZTrackpadScrollBridgeReset();
+    CGVector raw = CGVectorMake(9.0, 0.8);
+    CGVector accelerated = CGVectorMake(36.0, 3.0);
+    VZUIKitScrollAxisFilter(&raw, &accelerated, 1, 0);
+    NSCAssert(raw.dy == 0 && accelerated.dy == 0,
+              @"horizontal began event leaked vertical (raw=%.2f accel=%.2f)",
+              raw.dy, accelerated.dy);
+    NSCAssert(raw.dx > 0, @"horizontal began event lost its travel");
+    for (NSUInteger index = 0; index < 20; index++) {
+        raw = CGVectorMake(8.0, 0.6);
+        accelerated = CGVectorMake(32.0, 2.4);
+        VZUIKitScrollAxisFilter(&raw, &accelerated, 4, 0);
+        NSCAssert(raw.dy == 0 && accelerated.dy == 0,
+                  @"horizontal changed event %lu leaked vertical",
+                  (unsigned long)index);
+    }
+    raw = CGVectorMake(0, 0);
+    accelerated = CGVectorMake(0, 0);
+    VZUIKitScrollAxisFilter(&raw, &accelerated, 8, 0);
+    raw = CGVectorMake(7.0, 0.5);
+    accelerated = CGVectorMake(28.0, 2.0);
+    VZUIKitScrollAxisFilter(&raw, &accelerated, 0, 1);
+    NSCAssert(raw.dy == 0, @"horizontal momentum tail drifted vertically");
+    NSCAssert(raw.dx > 0, @"horizontal momentum tail lost its travel");
+}
+
+// The requested tolerance: while the axis is still undecided, an event that
+// sits inside the 20-degree cone of one axis is collapsed onto it, so a
+// vertical scroll with mild drift is never judged horizontal. A genuine
+// diagonal (outside both cones) must pass through untouched.
+static void testUIKitToleranceCone(void)
+{
+    VZTrackpadScrollBridgeReset();
+    // tan(19 degrees) ~= 0.344: inside the 20-degree cone, below the lock
+    // threshold so the decision is still pending.
+    CGVector raw = CGVectorMake(1.03, 3.0);
+    CGVector accelerated = CGVectorMake(4.1, 12.0);
+    VZUIKitScrollAxisFilter(&raw, &accelerated, 1, 0);
+    NSCAssert(raw.dx == 0, @"19-degree vertical drift was not collapsed: %.2f",
+              raw.dx);
+
+    VZTrackpadScrollBridgeReset();
+    raw = CGVectorMake(4.0, 4.0);            // exactly diagonal
+    accelerated = CGVectorMake(16.0, 16.0);
+    VZUIKitScrollAxisFilter(&raw, &accelerated, 1, 0);
+    NSCAssert(raw.dx == 4.0 && raw.dy == 4.0,
+              @"diagonal input was not passed through (%.2f, %.2f)",
+              raw.dx, raw.dy);
+}
+
+// The next gesture must be decided from scratch: a horizontal swipe right
+// after a vertical scroll is not suppressed.
+static void testUIKitNewGestureResetsAxis(void)
+{
+    VZTrackpadScrollBridgeReset();
+    for (NSUInteger index = 0; index < 5; index++) {
+        CGVector raw = CGVectorMake(0.4, 9.0);
+        CGVector accelerated = CGVectorMake(1.6, 36.0);
+        VZUIKitScrollAxisFilter(&raw, &accelerated, index == 0 ? 1 : 4, 0);
+    }
+    CGVector endedRaw = CGVectorMake(0, 0);
+    CGVector endedAccelerated = CGVectorMake(0, 0);
+    VZUIKitScrollAxisFilter(&endedRaw, &endedAccelerated, 8, 0);
+    CGVector raw = CGVectorMake(9.0, 1.0);
+    CGVector accelerated = CGVectorMake(36.0, 4.0);
+    VZUIKitScrollAxisFilter(&raw, &accelerated, 1, 0);
+    NSCAssert(raw.dy == 0,
+              @"horizontal gesture after a vertical one was suppressed: %.2f",
+              raw.dy);
+    NSCAssert(raw.dx > 0, @"horizontal gesture lost its travel");
+}
+
+// UIKit momentum that does not follow one of our gestures (e.g. Magic Mouse
+// surface momentum) must lock onto its own axis once it is large enough.
+static void testUIKitMomentumWithoutGesturePicksOwnAxis(void)
+{
+    VZTrackpadScrollBridgeReset();
+    CGVector raw = CGVectorMake(0.3, 1.0);
+    CGVector accelerated = CGVectorMake(1.0, 4.0);
+    VZUIKitScrollAxisFilter(&raw, &accelerated, 0, 1);
+    raw = CGVectorMake(0.2, 8.0);
+    accelerated = CGVectorMake(0.8, 32.0);
+    VZUIKitScrollAxisFilter(&raw, &accelerated, 0, 4);
+    NSCAssert(raw.dx == 0,
+              @"self-decided momentum tail leaked horizontal: %.2f", raw.dx);
+    NSCAssert(raw.dy > 0, @"self-decided momentum tail lost its travel");
+}
+
 static void testFlickStartsMomentum(void);
 
 static void testSurfaceMouseFlickStartsMomentum(void)
@@ -299,6 +431,78 @@ static void testSlowReleaseHasNoMomentum(void)
                   @"slow release started momentum");
 }
 
+// A mostly-vertical two-finger gesture always carries a little sideways
+// jitter. The pipeline must lock to the vertical axis, otherwise AppKit and
+// WebKit turn that jitter into stray horizontal pans.
+static void testVerticalGestureLocksOutHorizontalJitter(void)
+{
+    resetCapture();
+    double t = CACurrentMediaTime();
+    VZTrackpadScrollBridgeHandle(CGVectorMake(0.4, 12), 1, t);
+    for (NSUInteger index = 1; index <= 20; index++)
+        VZTrackpadScrollBridgeHandle(CGVectorMake(0.3, 9), 4,
+                                     t + index * 0.008);
+    VZTrackpadScrollBridgeHandle(CGVectorMake(0, 0), 8, t + 0.2);
+    double travelX = 0;
+    double travelY = 0;
+    for (NSUInteger index = 0; index < eventCount; index++) {
+        travelX += events[index].raw.dx;
+        travelY += events[index].raw.dy;
+    }
+    NSCAssert(fabs(travelX) <= 1.0,
+              @"vertical gesture leaked horizontal travel: %.1f", travelX);
+    NSCAssert(travelY > 50,
+              @"vertical gesture lost its vertical travel: %.1f", travelY);
+}
+
+// The mirror case: a horizontal swipe must not leak vertical mickeys.
+static void testHorizontalGestureLocksOutVerticalJitter(void)
+{
+    resetCapture();
+    double t = CACurrentMediaTime();
+    VZTrackpadScrollBridgeHandle(CGVectorMake(12, 0.4), 1, t);
+    for (NSUInteger index = 1; index <= 20; index++)
+        VZTrackpadScrollBridgeHandle(CGVectorMake(9, 0.3), 4,
+                                     t + index * 0.008);
+    VZTrackpadScrollBridgeHandle(CGVectorMake(0, 0), 8, t + 0.2);
+    double travelX = 0;
+    double travelY = 0;
+    for (NSUInteger index = 0; index < eventCount; index++) {
+        travelX += events[index].raw.dx;
+        travelY += events[index].raw.dy;
+    }
+    NSCAssert(fabs(travelY) <= 1.0,
+              @"horizontal gesture leaked vertical travel: %.1f", travelY);
+    NSCAssert(travelX > 50,
+              @"horizontal gesture lost its horizontal travel: %.1f", travelX);
+}
+
+// The momentum tail must stay on the gesture axis; otherwise the content
+// drifts sideways after the fingers have already lifted.
+static void testMomentumKeepsGestureAxis(void)
+{
+    resetCapture();
+    double t = CACurrentMediaTime();
+    VZTrackpadScrollBridgeHandle(CGVectorMake(0.5, 20), 1, t);
+    VZTrackpadScrollBridgeHandle(CGVectorMake(0.4, 60), 4, t + 0.008);
+    VZTrackpadScrollBridgeHandle(CGVectorMake(0.3, 80), 4, t + 0.016);
+    VZTrackpadScrollBridgeHandle(CGVectorMake(0, 0), 8, t + 0.024);
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:0.1];
+    while ([deadline timeIntervalSinceNow] > 0)
+        [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode
+                               beforeDate:deadline];
+    BOOL sawMomentum = NO;
+    for (NSUInteger index = 0; index < eventCount; index++) {
+        if (events[index].momentumPhase == 0)
+            continue;
+        sawMomentum = YES;
+        NSCAssert(events[index].raw.dx == 0,
+                  @"momentum drifted horizontally: %.1f",
+                  events[index].raw.dx);
+    }
+    NSCAssert(sawMomentum, @"vertical flick did not start momentum");
+}
+
 static void testFlickStartsMomentum(void)
 {
     resetCapture();
@@ -325,6 +529,14 @@ int main(void)
         VZTouchScrollBridgeConfigure(capture, NULL);
         testPauseAndReverse();
         testFractionalPauseAndReverse();
+        testVerticalGestureLocksOutHorizontalJitter();
+        testHorizontalGestureLocksOutVerticalJitter();
+        testMomentumKeepsGestureAxis();
+        testUIKitVerticalGestureCollapsesSidewaysDrift();
+        testUIKitHorizontalGestureCollapsesVerticalJitter();
+        testUIKitToleranceCone();
+        testUIKitNewGestureResetsAxis();
+        testUIKitMomentumWithoutGesturePicksOwnAxis();
         testSlowReleaseHasNoMomentum();
         testStalledMomentumIntegratesElapsedTime();
         testOutputScaleScalesTravel();

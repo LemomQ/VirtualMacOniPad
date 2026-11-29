@@ -153,6 +153,7 @@
 "Metal BC Support" = "Metal BC Desteği";
 "Microphone Input" = "Mikrofon Girişi";
 "Minimum: %llu GB. The upper limit is determined by the filesystem." = "Minimum: %llu GB. Üst sınırı dosya sistemi belirler.";
+"Mouse Scrolling Speed" = "Fare Kaydırma Hızı";
 "Move Controls" = "Denetimleri Taşı";
 "Name" = "Ad";
 "Name Already Used" = "Ad Zaten Kullanılıyor";

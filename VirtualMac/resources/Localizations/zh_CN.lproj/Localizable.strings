@@ -153,6 +153,7 @@
 "Metal BC Support" = "Metal BC支持";
 "Microphone Input" = "麦克风输入";
 "Minimum: %llu GB. The upper limit is determined by the filesystem." = "最小值：%llu GB。上限由文件系统决定。";
+"Mouse Scrolling Speed" = "鼠标滚动速度";
 "Move Controls" = "移动控制项";
 "Name" = "名称";
 "Name Already Used" = "名称已被使用";

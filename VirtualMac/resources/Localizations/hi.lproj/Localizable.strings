@@ -153,6 +153,7 @@
 "Metal BC Support" = "Metal BC समर्थन";
 "Microphone Input" = "माइक्रोफ़ोन इनपुट";
 "Minimum: %llu GB. The upper limit is determined by the filesystem." = "न्यूनतम: %llu GB। ऊपरी सीमा फ़ाइल सिस्टम तय करता है।";
+"Mouse Scrolling Speed" = "माउस स्क्रॉल गति";
 "Move Controls" = "कंट्रोल ले जाएँ";
 "Name" = "नाम";
 "Name Already Used" = "नाम पहले से उपयोग में है";
