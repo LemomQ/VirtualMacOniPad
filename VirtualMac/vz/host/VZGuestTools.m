@@ -7,6 +7,7 @@
 #include <pthread.h>
 #include <stdarg.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 
 typedef void (^VZGuestAgentResponse)(NSDictionary *response);
@@ -385,6 +386,56 @@ static void VZGuestToolsRun(NSString *path, NSArray *arguments,
         }
         VZGuestToolsPollProcess(processIdentifier, 0, completion);
     });
+}
+
+// Sets the guest clock with /bin/date through AppleQEMUGuestAgent. The agent
+// runs guest-exec as root, which is what settimeofday needs. The operand is
+// the BSD date form MMDDhhmm[[CC]YY][.SS]. Retries twice on failure, because
+// the agent connection can need a moment after the VM resumes.
+static void VZGuestToolsSyncTimeAttempt(NSUInteger attempt)
+{
+    if (gGuestWriteDescriptor < 0) {
+        VZGuestToolsLog(@"time sync skipped: guest agent is not connected");
+        return;
+    }
+    NSDate *now = [NSDate date];
+    NSCalendar *calendar = [NSCalendar calendarWithIdentifier:
+        NSCalendarIdentifierGregorian];
+    calendar.timeZone = [NSTimeZone timeZoneForSecondsFromGMT:0];
+    NSDateComponents *components = [calendar components:
+        (NSCalendarUnitMonth | NSCalendarUnitDay | NSCalendarUnitHour |
+         NSCalendarUnitMinute | NSCalendarUnitYear | NSCalendarUnitSecond)
+        fromDate:now];
+    NSString *stamp = [NSString stringWithFormat:
+        @"%02ld%02ld%02ld%02ld%04ld.%02ld",
+        (long)components.month, (long)components.day,
+        (long)components.hour, (long)components.minute,
+        (long)components.year, (long)components.second];
+    VZGuestToolsLog(@"setting guest clock to host time (%@ UTC, attempt %lu)",
+                    stamp, (unsigned long)attempt + 1);
+    VZGuestToolsRun(@"/bin/date", @[ @"-u", stamp ],
+        ^(BOOL success, NSData *output) {
+        (void)output;
+        VZGuestToolsLog(@"guest clock sync %@", success ? @"ok" : @"failed");
+        FILE *file = fopen("/tmp/virtual-mac-pause.log", "a");
+        if (file) {
+            fprintf(file, "%ld time sync %s\n", (long)time(NULL),
+                    success ? "ok" : "failed");
+            fclose(file);
+        }
+        if (!success && attempt < 2) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                         1 * NSEC_PER_SEC),
+                dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                VZGuestToolsSyncTimeAttempt(attempt + 1);
+            });
+        }
+    });
+}
+
+void VZGuestToolsSyncTime(void)
+{
+    VZGuestToolsSyncTimeAttempt(0);
 }
 
 static void VZGuestToolsWriteChunks(NSNumber *handle, NSData *data,

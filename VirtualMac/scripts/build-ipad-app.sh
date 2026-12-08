@@ -46,8 +46,6 @@ need_file "$VZ_REPO_ROOT/vz/host/VZControlBridgeBluetoothExt.m"
 need_file "$VZ_REPO_ROOT/vz/host/VZControlBridgeVolumeExt.m"
 need_file "$VZ_REPO_ROOT/vz/host/VZControlBridgeAirDropExt.m"
 need_file "$VZ_REPO_ROOT/vz/host/VZGuestRuntimePolicy.m"
-need_file "$VZ_REPO_ROOT/vz/host/VZLocationKeepAlive.h"
-need_file "$VZ_REPO_ROOT/vz/host/VZLocationKeepAlive.m"
 need_file "$VZ_REPO_ROOT/vz/host/VZVMLibraryViewController.m"
 need_file "$VZ_REPO_ROOT/vz/host/VirtualMacApp.m"
 need_file "$VZ_REPO_ROOT/vz/host/virtualmac_diagnostics_main.m"
@@ -115,7 +113,7 @@ done
 
 xcrun --sdk iphoneos clang \
     -arch arm64 -miphoneos-version-min="$VZ_IPADOS_MIN_VERSION" -isysroot "$SDK" -fblocks \
-    -framework AVFAudio -framework CoreImage -framework CoreLocation \
+    -framework AVFAudio -framework CoreImage \
     -framework Foundation \
     -framework GameController -framework MediaPlayer -framework Metal -framework Security \
     -framework UIKit \
@@ -135,7 +133,6 @@ xcrun --sdk iphoneos clang \
     "$VZ_REPO_ROOT/vz/host/VZControlBridgeVolumeExt.m" \
     "$VZ_REPO_ROOT/vz/host/VZControlBridgeAirDropExt.m" \
     "$VZ_REPO_ROOT/vz/host/VZGuestRuntimePolicy.m" \
-    "$VZ_REPO_ROOT/vz/host/VZLocationKeepAlive.m" \
     "$VZ_REPO_ROOT/vz/host/VZNewVMViewController.m" \
     "$VZ_REPO_ROOT/vz/host/VZProgressViewController.m" \
     "$VZ_REPO_ROOT/vz/host/VZSettingsViewController.m" \

@@ -72,25 +72,14 @@
 	<string>Control the iPad Bluetooth radio from the macOS virtual machine.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
 	<string>Control the iPad Bluetooth radio from the macOS virtual machine.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Keep the Virtual Mac running while the screen is locked.</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Keep the Virtual Mac running while the screen is locked.</string>
-	<key>NSLocationAlwaysUsageDescription</key>
-	<string>Keep the Virtual Mac running while the screen is locked.</string>
-  <!-- Keep the VM alive while the screen is locked. The app holds an active
-       PlayAndRecord audio session for microphone passthrough, but an active
-       session alone does not buy background runtime: without the audio
-       background mode iPadOS suspends the app as soon as it is backgrounded.
-       Low Power Mode can still treat a recording-only session as inactive, so
-       the app also runs a low-power location session (same mechanism UTM
-       uses). Either background mode is enough for normal operation; together
-       they cover the LPM case where a 10 GiB VMM would otherwise be the first
-       thing reclaimed during the nightly charging maintenance window. -->
+  <!-- Keep the VM alive while audio is playing. The app holds a PlayAndRecord
+       audio session for microphone passthrough; the audio background mode is
+       the only background mode this build declares, so iPadOS suspends the app
+       (and therefore pauses the VM) as soon as it is backgrounded with no
+       active audio session. -->
   <key>UIBackgroundModes</key>
   <array>
     <string>audio</string>
-    <string>location</string>
   </array>
   <key>UIDeviceFamily</key>
   <array>

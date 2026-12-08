@@ -13,6 +13,10 @@ void VZGuestToolsStartProvisioning(NSString *bundlePath,
                                    BOOL removalPending);
 void VZGuestToolsReset(void);
 
+// Sets the guest wall clock to the host's current time through the guest
+// agent (root). Called after a background pause resumes the VM.
+void VZGuestToolsSyncTime(void);
+
 // Updates the virtual Mac's NVRAM before its platform configuration is used.
 BOOL VZGuestToolsConfigureBootArguments(id auxiliaryStorage,
                                         BOOL guestAgentEnabled,

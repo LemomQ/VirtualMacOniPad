@@ -17,7 +17,6 @@
 #import "VZGuestTools.h"
 #import "VZControlBridge.h"
 #import "VZGuestRuntimePolicy.h"
-#import "VZLocationKeepAlive.h"
 #import "VZTrackpadScrollBridge.h"
 #include <dlfcn.h>
 #include <objc/runtime.h>
@@ -26,6 +25,8 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <stdarg.h>
+#include <time.h>
 #include <sys/socket.h>
 #include <sys/sysctl.h>
 #include <netinet/in.h>
@@ -104,6 +105,16 @@ static CALayer *gDisplayLayer;
 static volatile uint32_t gDisplayPresentationSuppressed;
 static BOOL gProtectedDataUnavailable;
 static BOOL gApplicationInBackground;
+// Explicit background suspension: iPadOS does not reliably suspend the
+// host process while the audio background session is active, and the
+// behaviour differs between AC and battery.  Pause the VM ourselves on
+// DidEnterBackground and resume it on WillEnterForeground instead of
+// depending on the system.
+static BOOL gVMPausedForBackground;
+static BOOL gVMPauseInFlight;
+static BOOL gVMResumeInFlight;
+static UIBackgroundTaskIdentifier gVMPauseTask;
+static BOOL gVMPauseTaskActive;
 static int gLockStateNotifyToken = -1;
 static int gBlankedScreenNotifyToken = -1;
 static UIImageView *gCursorView;
@@ -4553,7 +4564,13 @@ static void VZWriteInstallationAttempt(NSString *attemptPath, NSString *state,
 
 - (void)finishVMAndShowLibraryWithError:(NSError *)error
 {
-    VZLocationKeepAliveStop();
+    gVMPausedForBackground = NO;
+    gVMPauseInFlight = NO;
+    gVMResumeInFlight = NO;
+    if (gVMPauseTaskActive) {
+        [[UIApplication sharedApplication] endBackgroundTask:gVMPauseTask];
+        gVMPauseTaskActive = NO;
+    }
     setVMJetsamProtection(NO);
     gSoftwareKeyboardRequested = NO;
     pencilVsockReset();
@@ -4797,6 +4814,112 @@ static void updateDisplayPresentationState(BOOL force) {
            gDisplayLayer != nil && gDisplayLayer.superlayer != nil);
 }
 
+// Pause the running VM as soon as the app is backgrounded.  The pause call is
+// asynchronous; a background task keeps the process alive long enough for the
+// framework to acknowledge it.  If the app comes back before the pause
+// finishes, the completion handler resumes the VM immediately.
+// Small append-only log so a lock-screen test can be checked from the iPad
+// side (/tmp/virtual-mac-pause.log) even though the app's stdout is not
+// visible in a normal launch.
+static void VZPauseLog(const char *format, ...)
+{
+    char message[512];
+    va_list arguments;
+    va_start(arguments, format);
+    vsnprintf(message, sizeof(message), format, arguments);
+    va_end(arguments);
+    FILE *file = fopen("/tmp/virtual-mac-pause.log", "a");
+    if (file) {
+        fprintf(file, "%ld %s\n", (long)time(NULL), message);
+        fclose(file);
+    }
+    printf("[VirtualMac] %s\n", message);
+}
+
+static void VZResumeVMForForeground(void);
+
+static void VZPauseVMForBackground(void)
+{
+    if (!gVirtualMachine || gVMPausedForBackground || gVMPauseInFlight)
+        return;
+    if (![gVirtualMachine respondsToSelector:S("pauseWithCompletionHandler:")])
+        return;
+    NSInteger state = ((NSInteger(*)(id, SEL))objc_msgSend)(
+        gVirtualMachine, S("state"));
+    // VZVirtualMachineStateRunning == 1.  A VM that is still starting is
+    // paused from finishStartedVM() once it reaches the running state.
+    if (state != 1) {
+        VZPauseLog("pause skipped (state=%ld)", (long)state);
+        return;
+    }
+    VZPauseLog("pause requested (state=%ld)", (long)state);
+    gVMPauseInFlight = YES;
+    if (!gVMPauseTaskActive) {
+        gVMPauseTask = [[UIApplication sharedApplication]
+            beginBackgroundTaskWithName:@"VZPauseVM"
+                     expirationHandler:^{
+            if (gVMPauseTaskActive) {
+                [[UIApplication sharedApplication]
+                    endBackgroundTask:gVMPauseTask];
+                gVMPauseTaskActive = NO;
+            }
+        }];
+        gVMPauseTaskActive = (gVMPauseTask != UIBackgroundTaskInvalid);
+    }
+    void (^handler)(NSError *) = ^(NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            gVMPauseInFlight = NO;
+            if (gVMPauseTaskActive) {
+                [[UIApplication sharedApplication]
+                    endBackgroundTask:gVMPauseTask];
+                gVMPauseTaskActive = NO;
+            }
+            if (error) {
+                VZPauseLog("pause failed: %s",
+                           error.localizedDescription.UTF8String ?: "unknown");
+                return;
+            }
+            gVMPausedForBackground = YES;
+            VZPauseLog("VM paused (app in background)");
+            if (!gApplicationInBackground)
+                VZResumeVMForForeground();
+        });
+    };
+    ((void(*)(id, SEL, id))objc_msgSend)(
+        gVirtualMachine, S("pauseWithCompletionHandler:"), handler);
+}
+
+static void VZResumeVMForForeground(void)
+{
+    if (!gVirtualMachine || !gVMPausedForBackground || gVMResumeInFlight)
+        return;
+    if (![gVirtualMachine respondsToSelector:S("resumeWithCompletionHandler:")])
+        return;
+    gVMResumeInFlight = YES;
+    VZPauseLog("resume requested");
+    void (^handler)(NSError *) = ^(NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            gVMResumeInFlight = NO;
+            if (error) {
+                VZPauseLog("resume failed: %s",
+                           error.localizedDescription.UTF8String ?: "unknown");
+                return;
+            }
+            gVMPausedForBackground = NO;
+            VZPauseLog("VM resumed (app in foreground)");
+            // The guest clock froze while the VM was paused; push the host's
+            // wall clock into the guest through the guest agent. Retry twice
+            // in case the agent needs a moment after the resume.
+            VZGuestToolsSyncTime();
+            // The app was backgrounded again while the resume was in flight.
+            if (gApplicationInBackground)
+                VZPauseVMForBackground();
+        });
+    };
+    ((void(*)(id, SEL, id))objc_msgSend)(
+        gVirtualMachine, S("resumeWithCompletionHandler:"), handler);
+}
+
 static void installLockedScreenSuppression(void) {
     dispatch_queue_t mainQueue = dispatch_get_main_queue();
     int status = notify_register_dispatch("com.apple.springboard.lockstate",
@@ -4849,6 +4972,7 @@ static void installLockedScreenSuppression(void) {
             (void)note;
             gApplicationInBackground = YES;
             updateDisplayPresentationState(NO);
+            VZPauseVMForBackground();
         }] retain];
     foregroundObserver = [[center addObserverForName:
         UIApplicationWillEnterForegroundNotification
@@ -4857,6 +4981,7 @@ static void installLockedScreenSuppression(void) {
             (void)note;
             gApplicationInBackground = NO;
             updateDisplayPresentationState(NO);
+            VZResumeVMForForeground();
         }] retain];
     // Redundant resume triggers. A lock does not always deliver the
     // background/foreground pair on every iPadOS build, but it always resigns
@@ -5923,13 +6048,12 @@ static void startVirtualMachineWorker(UIView *container, id delegate,
                                       openGLAcceleration,
             [options[VZApplePencilPressureTiltEnabledKey] boolValue],
             [options[VZGuestToolsRemovalPendingKey] boolValue]);
-        // Second background keep-alive, independent of the audio session:
-        // Low Power Mode can suspend a recording-only audio app, which would
-        // leave the 10 GiB VMM as the first victim of the nightly charging
-        // maintenance window. Location updates keep the process alive like
-        // UTM does (see VZLocationKeepAlive.m).
-        VZLocationKeepAliveStart();
         gHostVMStarted();
+        if (gApplicationInBackground) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                VZPauseVMForBackground();
+            });
+        }
     };
     void (^completion)(NSError *) = ^(NSError *startError) {
         if (startError) {

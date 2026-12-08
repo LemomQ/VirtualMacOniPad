@@ -1,0 +1,267 @@
+#!/bin/bash
+# 把「1.2.4 + 控制桥 + 触控板/滚轮修复 + 全屏声明」的构建结果打包成设备
+# 替换包，并确认这一版：
+#   1) 不含定位后台保活（不编译 VZLocationKeepAlive、Info.plist 无 location）；
+#   2) guest 菜单栏面板的剪贴板自动同步默认关闭。
+#
+# 前置：先构建 app：
+#     PATH="$PWD/../../toolchain/bin:$PATH" bash scripts/build-ipad-app.sh
+#
+# 本脚本不重新编译，只打包 build/ipad-app/VirtualMac.app 并发布到共享盘。
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=lib/common.sh
+source "$SCRIPT_DIR/lib/common.sh"
+
+need_command plutil
+need_command shasum
+need_command zip
+need_command tar
+need_command ldid
+need_command lipo
+need_command strings
+
+RELEASE_VERSION="1.2.4"
+LABEL="noloc-noclip"
+STAGE="$VZ_BUILD_ROOT/release/VirtualMac-${RELEASE_VERSION}-${LABEL}"
+ZIP_NAME="VirtualMac-${RELEASE_VERSION}-${LABEL}.zip"
+PATCH_NAME="VirtualMacOniPad-${RELEASE_VERSION}-noloc-noclip.patch"
+APP="$VZ_BUILD_ROOT/ipad-app/VirtualMac.app"
+INSTALL_TEMPLATE="$SCRIPT_DIR/noloc-noclip-124-install.sh.in"
+SHARE_DIR="${VZ_124_SHARE_DIR:-/Volumes/My Shared Files/File Provider Storage/macOS 测试}"
+BASE_COMMIT="$(git -C "$VZ_REPO_ROOT" rev-parse --short HEAD)"
+
+need_file "$APP/VirtualMac"
+need_file "$APP/Info.plist"
+need_file "$APP/GuestTools/VirtualMacGuestTools.tar.gz"
+need_file "$INSTALL_TEMPLATE"
+
+echo "=== 1/6 校验构建结果（无定位保活 + 控制桥 + 全屏） ==="
+[[ "$(plutil -extract CFBundleShortVersionString raw "$APP/Info.plist")" == "$RELEASE_VERSION" ]] ||
+    die "Info.plist 版本不是 $RELEASE_VERSION"
+case "$(plutil -extract UIRequiresFullScreen raw "$APP/Info.plist")" in
+    1 | true) ;;
+    *) die "Info.plist 缺少 UIRequiresFullScreen=true" ;;
+esac
+
+# 定位保活必须彻底不存在：没有 location 后台模式，也没有用途说明。
+backgrounds="$(plutil -extract UIBackgroundModes json -o - "$APP/Info.plist")"
+[[ "$backgrounds" == '["audio"]' ]] ||
+    die "UIBackgroundModes 应只有 audio，实际：$backgrounds"
+for key in NSLocationWhenInUseUsageDescription \
+    NSLocationAlwaysAndWhenInUseUsageDescription NSLocationAlwaysUsageDescription; do
+    if plutil -extract "$key" raw "$APP/Info.plist" >/dev/null 2>&1; then
+        die "Info.plist 仍包含 $key"
+    fi
+done
+
+BIN="$APP/VirtualMac"
+for pattern in "location keepalive" "CLLocationManager" "VZLocationKeepAlive"; do
+    actual="$(strings -a "$BIN" | grep -c "$pattern" || true)"
+    [[ "$actual" == 0 ]] ||
+        die "主二进制仍包含定位保活痕迹：$pattern（$actual 处）"
+done
+assert_bin_present() {
+    local pattern="$1" label="$2" actual
+    actual="$(strings -a "$BIN" | grep -c "$pattern" || true)"
+    [[ "$actual" -ge 1 ]] || die "主二进制缺少 $label（$pattern）"
+}
+assert_bin_present "\[ControlBridge\]" "控制桥宿主实现"
+assert_bin_present "connectToPort:completionHandler:" "vsock 连接"
+assert_bin_present "BKSDisplayBrightnessGetCurrent" "亮度私有 API"
+assert_bin_present "clipboard.info" "剪贴板 changeCount 轮询"
+assert_bin_present "TrackpadScrollingSpeed" "触控板滚动速度设置"
+echo "--- 控制桥 entitlements ---"
+ents="$(ldid -e "$BIN")"
+for key in com.apple.backboard.displaybrightness com.apple.wifi.manager-access \
+    com.apple.bluetooth.control com.apple.bluetooth.system; do
+    printf '%s\n' "$ents" | grep -q "$key" ||
+        die "主二进制缺少 entitlement：$key"
+done
+
+echo "--- GuestTools 载荷必须带 ControlBridge + 面板 ---"
+guesttools_listing="$(tar -tzf "$APP/GuestTools/VirtualMacGuestTools.tar.gz")"
+for expected in \
+    "Library/VirtualMac/ControlBridge/vmhostd" \
+    "Library/VirtualMac/ControlBridge/vmhostctl" \
+    "Library/VirtualMac/ControlBridge/nativecc/nativecc.dylib" \
+    "Library/VirtualMac/ControlBridge/nativecc/vmhostcc" \
+    "Library/LaunchAgents/com.mac.virtual.controlbridge.panel.plist" \
+    "Library/VirtualMac/ControlBridge/VMHostControls.app/Contents/MacOS/VMHostControls" \
+    "Library/LaunchDaemons/com.mac.virtual.controlbridge.plist" \
+    "Library/VirtualMac/network-watchdog.sh" \
+    "Library/LaunchDaemons/com.mac.virtual.network-watchdog.plist"; do
+    printf '%s\n' "$guesttools_listing" | grep -Fxq "$expected" ||
+        die "GuestTools 载荷缺少：$expected"
+done
+
+PANEL_BIN="$VZ_BUILD_ROOT/guest-tools/controlbridge-panel/VMHostControls.app/Contents/MacOS/VMHostControls"
+need_file "$PANEL_BIN"
+grep -q "VMHClipboardAutoSync" \
+    "$VZ_REPO_ROOT/vz/guest/controlbridge/panel/VMHostControls.m" ||
+    die "面板源码缺少 VMHClipboardAutoSync 键"
+grep -q 'stored == nil) ? NO' \
+    "$VZ_REPO_ROOT/vz/guest/controlbridge/panel/VMHostControls.m" ||
+    die "面板的剪贴板自动同步不是默认关闭"
+
+NATIVECC_DYLIB="$VZ_BUILD_ROOT/guest-tools/payload/Library/VirtualMac/ControlBridge/nativecc/nativecc.dylib"
+need_file "$NATIVECC_DYLIB"
+nativecc_archs="$(lipo -archs "$NATIVECC_DYLIB")"
+printf '%s\n' "$nativecc_archs" | grep -q "arm64" ||
+    die "nativecc.dylib lacks the arm64 slice: $nativecc_archs"
+printf '%s\n' "$nativecc_archs" | grep -q "arm64e" ||
+    die "nativecc.dylib lacks the arm64e slice: $nativecc_archs"
+
+localization_count=0
+for source in "$APP"/*.lproj/Localizable.strings; do
+    test -f "$source" || continue
+    if grep -q "Trackpad Scrolling Speed" "$source"; then
+        localization_count=$((localization_count + 1))
+    fi
+done
+[[ "$localization_count" == 37 ]] ||
+    die "本地化字符串数量不符：$localization_count（预期 37）"
+
+echo "=== 2/6 组装替换包文件 ==="
+rm -rf "$STAGE"
+mkdir -p "$STAGE/GuestTools" "$STAGE/Localizations"
+cp -p "$BIN" "$STAGE/VirtualMac"
+cp -p "$APP/Info.plist" "$STAGE/Info.plist"
+cp -p "$APP/GuestTools/VirtualMacGuestTools.tar.gz" \
+    "$STAGE/GuestTools/VirtualMacGuestTools.tar.gz"
+for source in "$APP"/*.lproj/Localizable.strings; do
+    test -f "$source" || continue
+    language="$(basename "$(dirname "$source")")"
+    mkdir -p "$STAGE/Localizations/$language"
+    cp -p "$source" "$STAGE/Localizations/$language/Localizable.strings"
+done
+xattr -cr "$STAGE" 2>/dev/null || true
+
+main_cdhash="$(ldid -h "$STAGE/VirtualMac" | sed -n 's/^CDHash=//p')"
+[[ -n "$main_cdhash" ]] || die "无法读取主二进制 CDHash"
+main_sha="$(shasum -a 256 "$STAGE/VirtualMac" | awk '{print $1}')"
+main_size="$(wc -c <"$STAGE/VirtualMac" | tr -d '[:space:]')"
+guesttools_size="$(wc -c <"$STAGE/GuestTools/VirtualMacGuestTools.tar.gz" | tr -d '[:space:]')"
+
+echo "=== 3/6 生成设备安装脚本 ==="
+sed -e "s/@MAIN_CDHASH@/$main_cdhash/" \
+    -e "s/@EXPECTED_BINARY_SIZE@/$main_size/" \
+    -e "s/@EXPECTED_GUESTTOOLS_SIZE@/$guesttools_size/" \
+    "$INSTALL_TEMPLATE" >"$STAGE/install-on-ipad.sh"
+chmod 755 "$STAGE/install-on-ipad.sh"
+sh -n "$STAGE/install-on-ipad.sh" || die "安装脚本语法错误"
+
+echo "=== 4/6 生成 SHA256SUMS 与源码补丁 ==="
+{
+    printf '%s  VirtualMac  cdhash=%s\n' "$main_sha" "$main_cdhash"
+    shasum -a 256 "$STAGE/Info.plist" "$STAGE/GuestTools/VirtualMacGuestTools.tar.gz" |
+        sed "s#  $STAGE/#  #"
+} >"$STAGE/SHA256SUMS"
+
+GIT_ROOT="$(git -C "$VZ_REPO_ROOT" rev-parse --show-toplevel)"
+git -C "$GIT_ROOT" add -N \
+    VirtualMac/scripts/build-124-noloc-noclip-replacement.sh \
+    VirtualMac/scripts/noloc-noclip-124-install.sh.in \
+    2>/dev/null || true
+git -C "$GIT_ROOT" diff HEAD -- \
+    VirtualMac/scripts VirtualMac/vz VirtualMac/tests VirtualMac/resources \
+    >"$STAGE/$PATCH_NAME"
+
+echo "=== 5/6 生成 README ==="
+cat >"$STAGE/README.md" <<EOF
+# Virtual Mac ${RELEASE_VERSION} 无定位保活替换包（剪贴板自动同步默认关闭）
+
+- 基线：upstream **${RELEASE_VERSION}** + 宿主控制桥 + 触控板轴向锁定/鼠标滚轮减速
+  + 全屏声明（当前仓库 HEAD \`${BASE_COMMIT}\`，即 1.2.4 合并包）
+- 主二进制：sha256 \`${main_sha}\`，cdhash \`${main_cdhash}\`，${main_size} 字节
+- GuestTools 载荷：${guesttools_size} 字节（含 ControlBridge 与菜单栏面板）
+- 源码补丁：\`${PATCH_NAME}\`（相对 ${BASE_COMMIT} 的改动，可直接 \`git apply\`）
+
+## 本版改动
+
+| 项目 | 改动 |
+| --- | --- |
+| 定位保活 | 删除 \`VZLocationKeepAlive\` 的启动/停止调用与编译；Info.plist 删除 \`location\`
+后台模式和三条 \`NSLocation*\` 用途说明；主二进制不再链接 CoreLocation |
+| 剪贴板自动同步 | \`VMHostControls\` 面板默认关闭（\`VMHClipboardAutoSync\` 缺省 NO）；
+菜单「剪贴板 → 自动同步」仍可手动打开，选择会被记住 |
+| 其余功能 | 控制桥、亮度同步、触控板修复、全屏声明与 1.2.4 合并包一致 |
+
+## 行为变化
+
+- 锁屏/切到后台且**没有音频播放**时，iPadOS 会挂起 Virtual Mac，VM 随之暂停；
+  解锁/回到前台后继续运行。这是让夜间维护（\`SystemMemoryReset\`）不再把整个
+  VM 当作回收目标的前提。
+- 仍保留 \`audio\` 后台模式：如果 guest 正在播放声音，宿主会继续运行——这是
+  iOS 的音频后台机制，属于预期行为。
+- 不再有定位权限弹窗；设置 → 隐私与安全性 → 定位服务里的 Virtual Mac 可以直接
+  设为「永不」。
+- 剪贴板默认不同步，也不会每 0.5 秒读一次 iPad 剪贴板；手动「从 iPad 粘贴 /
+  发送到 iPad」始终可用。
+- VZLowPower（SpringBoard 注入）与 VZMemGuard（LaunchDaemon）是独立组件，
+  不受本包影响。
+
+## 安装
+
+1. **完全关闭** Virtual Mac（先正常关闭虚拟机）；
+2. 把本目录拷到 iPad，在设备上于本目录执行（需要 root）：
+
+       sh install-on-ipad.sh
+
+脚本会备份原有文件到 app 包内 \`VirtualMac124Backup-时间戳\`，然后替换主二进制、
+Info.plist、GuestTools 载荷与 37 个本地化文件，注册新 CDHash 并执行 \`uicache\`。
+
+3. 从主屏幕重新启动 Virtual Mac；下次启动虚拟机时新 GuestTools 载荷会自动安装，
+   面板的剪贴板自动同步保持默认关闭。
+
+## 验证
+
+iPad 上（root）：
+
+    strings /var/jb/Applications/VirtualMac.app/VirtualMac | grep -c "location keepalive"
+    # 应为 0
+    grep -c "<string>location</string>" /var/jb/Applications/VirtualMac.app/Info.plist
+    # 应为 0
+
+guest 里：
+
+    defaults read com.mac.virtual.controlbridge.panel VMHClipboardAutoSync
+    # 0，或键不存在（都表示自动同步关闭）
+    vmhostctl info     # 验证控制桥仍正常
+
+## 回滚
+
+    sh install-on-ipad.sh restore
+EOF
+
+echo "=== 6/6 打包与发布 ==="
+rm -f "$STAGE/$ZIP_NAME"
+(cd "$STAGE" && zip -q -X "$ZIP_NAME" VirtualMac Info.plist \
+    GuestTools/VirtualMacGuestTools.tar.gz Localizations \
+    install-on-ipad.sh README.md SHA256SUMS "$PATCH_NAME")
+
+SHARE_STAGE="$SHARE_DIR/VirtualMac-${RELEASE_VERSION}-${LABEL}"
+if [[ -n "$SHARE_DIR" && -d "$SHARE_DIR" ]]; then
+    if mkdir -p "$SHARE_STAGE" &&
+        cp -p "$STAGE/VirtualMac" "$STAGE/Info.plist" \
+            "$STAGE/install-on-ipad.sh" "$STAGE/README.md" \
+            "$STAGE/SHA256SUMS" "$STAGE/$PATCH_NAME" "$STAGE/$ZIP_NAME" \
+            "$SHARE_STAGE/" &&
+        mkdir -p "$SHARE_STAGE/GuestTools" "$SHARE_STAGE/Localizations" &&
+        cp -p "$STAGE/GuestTools/VirtualMacGuestTools.tar.gz" \
+            "$SHARE_STAGE/GuestTools/" &&
+        cp -R "$STAGE/Localizations/." "$SHARE_STAGE/Localizations/"; then
+        echo "已发布到 $SHARE_STAGE"
+    else
+        echo "警告：无法写入 $SHARE_STAGE（共享盘只读或未挂载）" >&2
+        echo "      请手动复制：$STAGE" >&2
+    fi
+else
+    echo "共享盘未挂载；如需分发请手动复制 $STAGE"
+fi
+
+echo ""
+echo "替换包：$STAGE"
+echo "  $ZIP_NAME"
+echo "  VirtualMac sha256=$main_sha cdhash=$main_cdhash"
+echo "  GuestTools=$guesttools_size bytes"
