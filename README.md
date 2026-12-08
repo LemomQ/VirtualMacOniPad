@@ -70,6 +70,10 @@ If you have access to Codex or Claude Code, install `openssh` and `lldb` in Sile
 
 As a last resort, open Dopamine > Settings > Remove Jailbreak, then jailbreak again and reinstall Virtual Mac on iPad. If this still doesn't work, back up all data, open Dopamine > Settings > Remove Jailbreak, and erase your iPad in Settings > General > Transfer or Reset iPad > Erase All Content and Settings to start fresh.
 
+### What if the Virtual Mac is killed overnight while charging?
+
+On charging nights with the screen off, iPadOS may run a memory-maintenance userspace reboot (`SystemMemoryReset`) from `mmaintenanced`, which can take down the app hosting a 10 GiB VM. A small launchd job can keep that check inside the 20-hour "recently rebooted" window that `mmaintenanced` itself consults, so the VM stays paused overnight instead of being reset. See [VZMemGuard](VirtualMac/scripts/vzmemguard/README.md) for the mechanism, installation, verification, and rollback.
+
 ## Screenshots
 
 <p align="center">
